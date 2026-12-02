@@ -121,6 +121,28 @@ class TestUseArrayCopy extends AbstractCheckTest {
     }
 
     @Test
+    void testCopyUsingDestinationLength() throws LinterException, IOException {
+        ProblemIterator problems = this.checkIterator(StringSourceInfo.fromSourceString(
+            "Test",
+            """
+                public class Test {
+                    public static void process(String command) {
+                        String[] args = command.split(" ");
+                        String[] truargs = new String[args.length - 1];
+                        String trucmd = args[0].toLowerCase();
+                        for (int i = 0; i < truargs.length; i++) {
+                            truargs[i] = args[i + 1];
+                        }
+                    }
+                }
+                """
+        ), PROBLEM_TYPES);
+
+        assertEqualsReimplementation(problems.next(), "System.arraycopy(args, 1, truargs, 0, truargs.length)");
+        problems.assertExhausted();
+    }
+
+    @Test
     void testRotateString() throws LinterException, IOException {
         ProblemIterator problems = this.checkIterator(StringSourceInfo.fromSourceString(
             "Test",
