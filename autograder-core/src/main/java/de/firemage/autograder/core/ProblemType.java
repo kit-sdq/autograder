@@ -265,6 +265,12 @@ public enum ProblemType implements AbstractProblemType {
     JAVADOC_UNDOCUMENTED_THROWS,
 
     /**
+     * Reports checked exceptions documented in Javadoc that are not covered by the method's throws clause.
+     */
+    @HasFalsePositives
+    DOCUMENTED_EXCEPTION_NOT_THROWN,
+
+    /**
      * Reports javadoc tags that are not expected in that doc. Like an @author in a method.
      */
     @HasFalsePositives

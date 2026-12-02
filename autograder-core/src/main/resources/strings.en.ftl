@@ -70,6 +70,7 @@ javadoc-stub-description = Javadoc has an empty description
 javadoc-stub-tag = Stub description for '{$tag}'
 
 javadoc-undocumented-throws = The exception {$exp} is thrown, but not mentioned in the javadoc comment.
+javadoc-documented-exception-not-thrown = The checked exception {$exception} is documented in Javadoc, but the method does not declare it.
 
 todo-comment = TODOs should not be in the final submission.
 
