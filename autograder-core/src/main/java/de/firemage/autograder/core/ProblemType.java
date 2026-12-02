@@ -1082,6 +1082,12 @@ public enum ProblemType implements AbstractProblemType {
     AVOID_STRING_CONCAT,
 
     /**
+     * Reports explicit conversions of primitives that are already converted by string concatenation.
+     */
+    @HasFalsePositives
+    REDUNDANT_STRING_CONVERSION,
+
+    /**
      * Reports code where {@link Character#isLetterOrDigit(char)} could be used.
      */
     @HasFalsePositives
