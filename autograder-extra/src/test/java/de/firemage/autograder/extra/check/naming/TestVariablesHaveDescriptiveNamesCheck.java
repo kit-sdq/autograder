@@ -128,6 +128,17 @@ class TestVariablesHaveDescriptiveNamesCheck extends AbstractCheckTest {
 
                 int sec; /*# not ok #*/
                 int min; /*# not ok #*/
+                int atk; /*# not ok #*/
+                int def; /*# not ok #*/
+                int len; /*# not ok #*/
+                Scanner scan; /*# not ok #*/
+                int[] ar; /*# not ok #*/
+                int[] arr; /*# not ok #*/
+                int a; /*# not ok #*/
+                int b; /*# not ok #*/
+                int c; /*# not ok #*/
+                int n; /*# not ok #*/
+                int to; /*# ok #*/
                 int interpret; /*# ok #*/
                 String interpreters; /*# ok #*/
 
@@ -211,6 +222,12 @@ class TestVariablesHaveDescriptiveNamesCheck extends AbstractCheckTest {
         assertRedundantNumberSuffix(problems.next(), "result1");
         assertAbbreviation(problems.next(), "sec");
         assertAbbreviation(problems.next(), "min");
+        for (String abbreviation : List.of("atk", "def", "len", "scan", "ar", "arr")) {
+            assertAbbreviation(problems.next(), abbreviation);
+        }
+        for (String singleLetter : List.of("a", "b", "c", "n")) {
+            assertSingleLetter(problems.next(), singleLetter);
+        }
         assertTypeInName(problems.next(), "validStrings");
         assertTypeInName(problems.next(), "integerSet");
 

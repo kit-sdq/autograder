@@ -57,7 +57,7 @@ public class VariablesHaveDescriptiveNamesCheck extends IntegratedCheck {
     );
 
     private static final Set<String> KNOWN_ABBREVIATIONS = Set.of(
-        "sec", "min"
+        "sec", "min", "atk", "def", "len", "scan", "ar", "arr"
     );
 
     private static final Set<String> ALLOWED_SIMILAR_IDENTIFIER = Set.of(
