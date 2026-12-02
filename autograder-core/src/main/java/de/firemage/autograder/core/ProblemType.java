@@ -361,6 +361,12 @@ public enum ProblemType implements AbstractProblemType {
     REDUNDANT_BOOLEAN_EQUAL,
 
     /**
+     * Reports pairs of boolean conjunctions that can be replaced by an equality or inequality comparison.
+     */
+    @HasFalsePositives
+    SIMPLIFY_BOOLEAN_COMPARISON,
+
+    /**
      * Reports code where an else block is redundant, because the if block always returns.
      * <br>
      * This can help with the readability of the code.
