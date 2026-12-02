@@ -32,15 +32,32 @@ public final class MethodUtil {
     private MethodUtil() {
     }
 
-    public static boolean isMainMethod(CtMethod<?> method) {
-        return method.isStatic()
-            && method.isPublic()
-            && MethodUtil.isSignatureEqualTo(
-            method.getReference(),
-            void.class,
-            "main",
-            java.lang.String[].class
-        );
+    public static boolean isMainMethodCandidate(CtMethod<?> method) {
+        // According to the JLS25 a main method declared in, or inherited by, a given class is a *candidate main method*
+        // if either:
+        // - has a single formal parameter whose declared type is String[], void result, and public/protected or package access
+        // - has no formal parameters, void result, and public/protected or package access
+        //
+        // it might be static, or an instance, and it is allowed to declare a throws clause. String[] and String... are both allowed
+
+        // neither can be a main method
+        if (method.isPrivate() || method.isAbstract()) {
+            return false;
+        }
+
+        // with modern java versions (e.g. java 25), the main method is no longer limited to
+        // public static void main(String[] args)
+        //
+        // all of the following are valid main signatures:
+        // - static void main(String[] args)
+        // - static void main()
+        // - void main(String[] args)
+        // - void main()
+        //
+        // note that you can still substitute String[] args with String... args
+
+        return MethodUtil.isSignatureEqualTo(method.getReference(), void.class, "main", java.lang.String[].class)
+            || MethodUtil.isSignatureEqualTo(method.getReference(), void.class, "main");
     }
 
     /**
@@ -144,7 +161,7 @@ public final class MethodUtil {
             return false;
         }
 
-        return MethodUtil.isMainMethod(ctMethod);
+        return MethodUtil.isMainMethodCandidate(ctMethod);
     }
 
     /**

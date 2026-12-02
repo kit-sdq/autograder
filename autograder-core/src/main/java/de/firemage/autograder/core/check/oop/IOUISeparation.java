@@ -117,7 +117,7 @@ public class IOUISeparation extends IntegratedCheck {
             type = type.getDeclaringType();
         }
 
-        return type == null || type.getMethods().stream().noneMatch(MethodUtil::isMainMethod);
+        return type == null || type.getMethods().stream().noneMatch(MethodUtil::isMainMethodCandidate);
     }
 
     @Override
