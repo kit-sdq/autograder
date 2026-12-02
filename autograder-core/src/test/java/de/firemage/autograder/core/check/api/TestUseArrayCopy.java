@@ -101,6 +101,85 @@ class TestUseArrayCopy extends AbstractCheckTest {
     }
 
     @Test
+    void testCopyArgumentsAfterFirst() throws LinterException, IOException {
+        ProblemIterator problems = this.checkIterator(StringSourceInfo.fromSourceString(
+            "Test",
+            """
+                public class Test {
+                    public static void main(String[] args) {
+                        String[] vectors = new String[args.length - 1];
+                        for (int i = 1; i < args.length; i++) {
+                            vectors[i - 1] = args[i];
+                        }
+                    }
+                }
+                """
+        ), PROBLEM_TYPES);
+
+        assertEqualsReimplementation(problems.next(), "System.arraycopy(args, 1, vectors, 0, args.length - 1)");
+        problems.assertExhausted();
+    }
+
+    @Test
+    void testRotateString() throws LinterException, IOException {
+        ProblemIterator problems = this.checkIterator(StringSourceInfo.fromSourceString(
+            "Test",
+            """
+                public class Test {
+                    public static String rotateString(String word, int positions) {
+                        String[] letters = word.split("");
+                        int pos = positions % word.length();
+                        String[] newword = new String[word.length()];
+                        for (int i = word.length() - pos; i < word.length(); i++) {
+                            newword[i - word.length() + pos] = letters[i];
+                        }
+                        for (int i = pos; i < word.length(); i++) {
+                            newword[i] = letters[i - pos];
+                        }
+                        return String.join("", newword);
+                    }
+                }
+                """
+        ), PROBLEM_TYPES);
+
+        assertEqualsReimplementation(problems.next(), "System.arraycopy(letters, word.length() - pos, newword, 0, pos)");
+        assertEqualsReimplementation(problems.next(), "System.arraycopy(letters, 0, newword, pos, word.length() - pos)");
+        problems.assertExhausted();
+    }
+
+    @Test
+    void testLoopsThatCannotUseArrayCopy() throws LinterException, IOException {
+        ProblemIterator problems = this.checkIterator(StringSourceInfo.fromSourceString(
+            "Test",
+            """
+                public class Test {
+                    private static void copy(int[] source, int[] destination) {
+                        for (int i = 0; i < 10; i++) {
+                            destination[i + i] = source[i];
+                        }
+                        for (int i = 0; i < 10; i++) {
+                            destination[9 - i] = source[i];
+                        }
+                        for (int i = 0; i < source.length - 1; i++) {
+                            source[i + 1] = source[i];
+                        }
+                        int[] alias = source;
+                        for (int i = 0; i < source.length - 1; i++) {
+                            alias[i + 1] = source[i];
+                        }
+                        long[] widened = new long[source.length];
+                        for (int i = 0; i < source.length - 1; i++) {
+                            widened[i] = source[i + 1];
+                        }
+                    }
+                }
+                """
+        ), PROBLEM_TYPES);
+
+        problems.assertExhausted();
+    }
+
+    @Test
     void testDoubleArrayCopy() throws LinterException, IOException {
         ProblemIterator problems = this.checkIterator(StringSourceInfo.fromSourceString(
             "MatrixUtils",
