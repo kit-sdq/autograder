@@ -5,6 +5,7 @@ import spoon.reflect.code.CtLambda;
 import spoon.reflect.declaration.CtElement;
 import spoon.reflect.declaration.CtExecutable;
 import spoon.reflect.declaration.CtMethod;
+import spoon.reflect.declaration.CtPackage;
 import spoon.reflect.declaration.CtType;
 import spoon.reflect.visitor.CtScanner;
 
@@ -183,8 +184,10 @@ public final class MethodHierarchy {
     }
 
     private void searchSuperMethodInType(CtType<?> currentType, CtMethod<?> subMethod, Set<CtType<?>> visitedTypes) {
+        boolean samePackage = Objects.equals(currentType.getParent(CtPackage.class), subMethod.getParent(CtPackage.class));
         for (CtMethod<?> method : currentType.getMethods()) {
-            if (method.isStatic() || method.isPrivate()) {
+            if (method.isStatic() || method.isPrivate()
+                || (method.getVisibility() == null && !currentType.isInterface() && !samePackage)) {
                 continue;
             }
 

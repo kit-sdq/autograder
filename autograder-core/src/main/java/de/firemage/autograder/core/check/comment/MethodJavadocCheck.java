@@ -5,6 +5,7 @@ import de.firemage.autograder.core.ProblemType;
 import de.firemage.autograder.core.check.ExecutableCheck;
 import de.firemage.autograder.core.integrated.ElementUtil;
 import de.firemage.autograder.core.integrated.IntegratedCheck;
+import de.firemage.autograder.core.integrated.MethodHierarchy;
 import de.firemage.autograder.core.integrated.StaticAnalysis;
 import spoon.processing.AbstractProcessor;
 import spoon.reflect.code.CtJavaDoc;
@@ -61,16 +62,38 @@ public class MethodJavadocCheck extends IntegratedCheck {
         return method.getParameters().stream().anyMatch(param -> param.getSimpleName().equals(name));
     }
 
-    private void checkParameters(CtMethod<?> method, CtJavaDoc javadoc) {
-        List<String> paramTags = javadoc.getTags().stream()
+    private static List<String> getParameterTags(CtJavaDoc javadoc) {
+        return javadoc.getTags().stream()
             .filter(tag -> tag.getType() == CtJavaDocTag.TagType.PARAM)
             .map(CtJavaDocTag::getParam)
             .map(String::trim)
             .toList();
+    }
+
+    private static boolean hasInheritedParameterTag(CtMethod<?> method, int index) {
+        for (var entry : MethodHierarchy.getDirectSuperMethods(method)) {
+            CtMethod<?> superMethod = entry.getMethod();
+            // Javadoc matches inherited parameter documentation by position.
+            String superName = superMethod.getParameters().get(index).getSimpleName();
+            boolean documented = ElementUtil.getJavadoc(superMethod)
+                .map(MethodJavadocCheck::getParameterTags)
+                .orElseGet(List::of)
+                .contains(superName);
+            if (documented || hasInheritedParameterTag(superMethod, index)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private void checkParameters(CtMethod<?> method, CtJavaDoc javadoc) {
+        List<String> paramTags = getParameterTags(javadoc);
 
         // Unmentioned parameters?
-        for (CtParameter<?> param : method.getParameters()) {
-            if (!paramTags.contains(param.getSimpleName())) {
+        List<CtParameter<?>> parameters = method.getParameters();
+        for (int index = 0; index < parameters.size(); index++) {
+            CtParameter<?> param = parameters.get(index);
+            if (!paramTags.contains(param.getSimpleName()) && !hasInheritedParameterTag(method, index)) {
                 addLocalProblem(
                     javadoc,
                     new LocalizedMessage(

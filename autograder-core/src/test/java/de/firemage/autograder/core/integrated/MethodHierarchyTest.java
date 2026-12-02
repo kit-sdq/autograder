@@ -58,6 +58,52 @@ class MethodHierarchyTest {
     }
 
     @Test
+    void testPackagePrivateMethodsAcrossPackages() throws LinterException, IOException {
+        var model = buildCodeModel(StringSourceInfo.fromSourceStrings(Map.of(
+            "first.Base", """
+                package first;
+                public class Base {
+                    void run() {}
+                }
+                """,
+            "second.Middle", """
+                package second;
+                public class Middle extends first.Base {
+                    void run() {}
+                }
+                """,
+            "first.Leaf", """
+                package first;
+                public class Leaf extends second.Middle {
+                    @Override
+                    void run() {}
+
+                    private final Base base = new Base() {
+                        @Override
+                        void run() {}
+                    };
+                }
+                """
+        )));
+
+        var base = findMethod("run()", "first.Base", model);
+        var middle = findMethod("run()", "second.Middle", model);
+        var leaf = findMethod("run()", "first.Leaf", model);
+        CtMethod<?> anonymous = model.getModel()
+            .filterChildren(element -> element instanceof CtMethod<?> candidate
+                && candidate.getDeclaringType().isAnonymous()
+                && candidate.getSimpleName().equals("run"))
+            .first();
+        assertNotNull(anonymous);
+
+        assertEquals(Set.of(), MethodHierarchy.getDirectSuperMethods(middle));
+        assertEquals(Set.of(), MethodHierarchy.getDirectOverridingMethods(middle));
+        assertEquals(Set.of(method(base)), MethodHierarchy.getDirectSuperMethods(leaf));
+        assertEquals(Set.of(method(base)), MethodHierarchy.getDirectSuperMethods(anonymous));
+        assertEquals(Set.of(method(leaf), method(anonymous)), MethodHierarchy.getDirectOverridingMethods(base));
+    }
+
+    @Test
     void testTripleHierarchy() throws LinterException, IOException {
         var model = buildCodeModel(StringSourceInfo.fromSourceStrings(Map.ofEntries(
                 Map.entry(
