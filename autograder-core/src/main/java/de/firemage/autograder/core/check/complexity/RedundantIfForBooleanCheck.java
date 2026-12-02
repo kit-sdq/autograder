@@ -3,6 +3,7 @@ package de.firemage.autograder.core.check.complexity;
 import de.firemage.autograder.core.LocalizedMessage;
 import de.firemage.autograder.core.ProblemType;
 import de.firemage.autograder.core.check.ExecutableCheck;
+import de.firemage.autograder.core.check.structure.DuplicateIfBlock;
 import de.firemage.autograder.core.integrated.ExpressionUtil;
 import de.firemage.autograder.core.integrated.FactoryUtil;
 import de.firemage.autograder.core.integrated.IntegratedCheck;
@@ -46,7 +47,7 @@ public class RedundantIfForBooleanCheck extends IntegratedCheck {
         return "return %s".formatted(ctExpression);
     }
 
-    private void checkIfElse(CtExpression<?> condition, CtStatement thenStmt, CtStatement elseStmt) {
+    private void checkIfElse(CtIf ifStatement, CtStatement thenStmt, CtStatement elseStmt) {
         Effect thenEffect = StatementUtil.tryMakeEffect(thenStmt).orElse(null);
         Effect elseEffect = StatementUtil.tryMakeEffect(elseStmt).orElse(null);
 
@@ -78,6 +79,12 @@ public class RedundantIfForBooleanCheck extends IntegratedCheck {
             return;
         }
 
+        // Keep the guard separate when the following return already combines multiple conditions.
+        if (ifStatement.getElseStatement() == null && elseStmt instanceof CtReturn<?>
+            && ExpressionUtil.countBooleanOperators(elseValue) > 0) {
+            return;
+        }
+
         // The code if (condition) { return thenValue; } else { return elseValue; } is equivalent to
         // return condition && thenValue || !condition && elseValue;
         //
@@ -90,11 +97,16 @@ public class RedundantIfForBooleanCheck extends IntegratedCheck {
             EvaluatePartialLiteralOperations.create(),
             ApplyAbsorptionLaw.create()
         );
+        CtExpression<Boolean> condition = ifStatement.getCondition();
         CtExpression<?> combinedCondition = evaluator.evaluate(FactoryUtil.createBinaryOperator(
             FactoryUtil.createBinaryOperator(condition, thenValue, BinaryOperatorKind.AND),
             FactoryUtil.createBinaryOperator(ExpressionUtil.negate(condition), elseValue, BinaryOperatorKind.AND),
             BinaryOperatorKind.OR
         ));
+
+        if (ExpressionUtil.countBooleanOperators(combinedCondition) > DuplicateIfBlock.MAX_BOOLEAN_OPERATORS) {
+            return;
+        }
 
         addLocalProblem(
             condition,
@@ -140,7 +152,7 @@ public class RedundantIfForBooleanCheck extends IntegratedCheck {
                     }
 
                     checkIfElse(
-                        ifStmt.getCondition(),
+                        ifStmt,
                         thenStatement,
                         StatementUtil.unwrapStatement(elseStatement)
                     );
