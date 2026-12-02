@@ -453,30 +453,28 @@ public final class ExpressionUtil {
                     result.setRightHandOperand(negate(result.getRightHandOperand()));
                     return result;
                 }
-                // !(a >= b) -> a < b
-                case GE -> {
-                    result.setKind(BinaryOperatorKind.LT);
-                    return result;
-                }
-                // !(a > b) -> a <= b
-                case GT -> {
-                    result.setKind(BinaryOperatorKind.LE);
-                    return result;
-                }
-                // !(a <= b) -> a > b
-                case LE -> {
-                    result.setKind(BinaryOperatorKind.GT);
-                    return result;
-                }
-                // !(a < b) -> a >= b
-                case LT -> {
-                    result.setKind(BinaryOperatorKind.GE);
-                    return result;
+                case GE, GT, LE, LT -> {
+                    // Opposite relational operators are only complements for integral operands because of NaN.
+                    if (isIntegral(ctBinaryOperator.getLeftHandOperand()) && isIntegral(ctBinaryOperator.getRightHandOperand())) {
+                        result.setKind(switch (ctBinaryOperator.getKind()) {
+                            case GE -> BinaryOperatorKind.LT;
+                            case GT -> BinaryOperatorKind.LE;
+                            case LE -> BinaryOperatorKind.GT;
+                            case LT -> BinaryOperatorKind.GE;
+                            default -> throw new IllegalStateException("Expected a relational operator");
+                        });
+                        return result;
+                    }
                 }
             }
         }
 
         return FactoryUtil.createUnaryOperator(UnaryOperatorKind.NOT, ctExpression.clone());
+    }
+
+    private static boolean isIntegral(CtExpression<?> expression) {
+        CtTypeReference<?> type = getExpressionType(expression);
+        return type != null && TypeUtil.isTypeEqualTo(type.unbox(), byte.class, short.class, char.class, int.class, long.class);
     }
 
     public static <T> CtExpression<T> resolveCtExpression(CtExpression<T> ctExpression) {

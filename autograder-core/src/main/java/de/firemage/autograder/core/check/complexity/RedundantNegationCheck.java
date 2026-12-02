@@ -13,12 +13,19 @@ import spoon.processing.AbstractProcessor;
 import spoon.reflect.code.CtExpression;
 import spoon.reflect.code.CtUnaryOperator;
 import spoon.reflect.code.UnaryOperatorKind;
+import spoon.reflect.visitor.filter.TypeFilter;
 
 import java.util.Map;
 
 @ExecutableCheck(reportedProblems = { ProblemType.REDUNDANT_NEGATION })
 public class RedundantNegationCheck extends IntegratedCheck {
     private record NegationFolder() implements Fold {
+        private static long countNegations(CtExpression<?> expression) {
+            return expression.getElements(new TypeFilter<>(CtUnaryOperator.class)).stream()
+                .filter(operator -> operator.getKind() == UnaryOperatorKind.NOT)
+                .count();
+        }
+
         @Override
         @SuppressWarnings("unchecked")
         public <T> CtExpression<T> foldCtUnaryOperator(CtUnaryOperator<T> ctUnaryOperator) {
@@ -27,10 +34,9 @@ public class RedundantNegationCheck extends IntegratedCheck {
                 return ctUnaryOperator;
             }
 
-            CtExpression<?> operand = ctUnaryOperator.getOperand();
-
-            // this negates the operand and optimizes it if possible
-            return (CtExpression<T>) ExpressionUtil.negate(operand);
+            CtExpression<T> simplified = (CtExpression<T>) ExpressionUtil.negate(ctUnaryOperator.getOperand());
+            // Only distribute a negation when the resulting expression has fewer negations.
+            return countNegations(simplified) < countNegations(ctUnaryOperator) ? simplified : ctUnaryOperator;
         }
     }
 
