@@ -20,14 +20,13 @@ import spoon.reflect.code.CtVariableRead;
 import spoon.reflect.code.LiteralBase;
 import spoon.reflect.code.UnaryOperatorKind;
 import spoon.reflect.declaration.CtElement;
-import spoon.reflect.declaration.CtEnum;
-import spoon.reflect.declaration.CtEnumValue;
 import spoon.reflect.declaration.CtTypedElement;
 import spoon.reflect.declaration.CtVariable;
 import spoon.reflect.eval.PartialEvaluator;
 import spoon.reflect.reference.CtExecutableReference;
 import spoon.reflect.reference.CtTypeReference;
 import spoon.reflect.visitor.CtScanner;
+import spoon.reflect.visitor.filter.TypeFilter;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -72,6 +71,16 @@ public final class ExpressionUtil {
     public static boolean isBoolean(CtTypedElement<?> ctTypedElement) {
         CtTypeReference<?> ctTypeReference = ctTypedElement.getType();
         return ctTypeReference != null && TypeUtil.isTypeEqualTo(ctTypeReference, boolean.class, Boolean.class);
+    }
+
+    public static long countBooleanOperators(CtExpression<?> expression) {
+        return expression.getElements(new TypeFilter<>(CtBinaryOperator.class)).stream()
+            .filter(operator -> switch (operator.getKind()) {
+                case AND, OR -> true;
+                case BITAND, BITOR, BITXOR -> isBoolean(operator);
+                default -> false;
+            })
+            .count();
     }
 
     public static Optional<Boolean> tryGetBooleanLiteral(CtExpression<?> expression) {

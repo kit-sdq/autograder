@@ -4,10 +4,14 @@ import de.firemage.autograder.core.LocalizedMessage;
 import de.firemage.autograder.core.ProblemType;
 import de.firemage.autograder.core.check.ExecutableCheck;
 import de.firemage.autograder.core.check.exceptions.DuplicateCatchBlock;
+import de.firemage.autograder.core.integrated.ExpressionUtil;
+import de.firemage.autograder.core.integrated.FactoryUtil;
 import de.firemage.autograder.core.integrated.IntegratedCheck;
 import de.firemage.autograder.core.integrated.StatementUtil;
 import de.firemage.autograder.core.integrated.StaticAnalysis;
 import spoon.processing.AbstractProcessor;
+import spoon.reflect.code.BinaryOperatorKind;
+import spoon.reflect.code.CtExpression;
 import spoon.reflect.code.CtIf;
 import spoon.reflect.code.CtStatement;
 import spoon.reflect.declaration.CtElement;
@@ -21,10 +25,12 @@ import java.util.Map;
 import java.util.Queue;
 import java.util.Set;
 import java.util.function.Predicate;
-import java.util.stream.Collectors;
 
 @ExecutableCheck(reportedProblems = { ProblemType.DUPLICATE_IF_BLOCK })
 public class DuplicateIfBlock extends IntegratedCheck {
+    // The default maximum of Checkstyle's BooleanExpressionComplexity check.
+    public static final int MAX_BOOLEAN_OPERATORS = 3;
+
     private static List<CtStatement> getElseStatements(CtIf ctIf, List<CtStatement> followingStatements) {
         List<CtStatement> elseStatements;
         if (ctIf.getElseStatement() == null) {
@@ -143,27 +149,27 @@ public class DuplicateIfBlock extends IntegratedCheck {
                     ctStatement -> DuplicateCatchBlock.isDuplicateBlock(ctIf.getThenStatement(), ctStatement, difference -> false)
                 );
 
-                if (duplicates.stream().anyMatch(visited::contains)) {
+                if (duplicates.isEmpty() || duplicates.stream().anyMatch(visited::contains)) {
                     return;
                 }
 
-                if (!duplicates.isEmpty()) {
-                    visited.add(ctIf);
-                    visited.addAll(duplicates);
-                    addLocalProblem(
-                        ctIf,
-                        new LocalizedMessage("common-reimplementation", Map.of(
-                            "suggestion", "if (%s || %s) { ... }".formatted(
-                                ctIf.getCondition(),
-                                duplicates.stream()
-                                    .map(CtIf::getCondition)
-                                    .map(CtElement::toString)
-                                    .collect(Collectors.joining(" || "))
-                            )
-                        )),
-                        ProblemType.DUPLICATE_IF_BLOCK
-                    );
+                CtExpression<Boolean> mergedCondition = ctIf.getCondition();
+                for (CtIf duplicate : duplicates) {
+                    mergedCondition = FactoryUtil.createBinaryOperator(mergedCondition, duplicate.getCondition(), BinaryOperatorKind.OR);
+                    if (ExpressionUtil.countBooleanOperators(mergedCondition) > MAX_BOOLEAN_OPERATORS) {
+                        return;
+                    }
                 }
+
+                visited.add(ctIf);
+                visited.addAll(duplicates);
+                addLocalProblem(
+                    ctIf,
+                    new LocalizedMessage("common-reimplementation", Map.of(
+                        "suggestion", "if (%s) { ... }".formatted(mergedCondition)
+                    )),
+                    ProblemType.DUPLICATE_IF_BLOCK
+                );
             }
         });
     }
