@@ -180,7 +180,9 @@ binary-operator-on-boolean = Instead of '|' and '&' one should use '||' and '&&'
 
 object-datatype = Instead of the datatype 'Object', the variable '{$variable}' should have a concrete or generic datatype.
 
-magic-literal = {$value} is a magic {$type}.
+magic-string = {$value} is a magic string.
+magic-number = {$value} is a magic number.
+magic-char = {$value} is a magic char.
 
 loop-should-be-do-while = This loop should be a do-while loop, because the code before the loop is the same as the code in the loop: {$suggestion}
 

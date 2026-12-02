@@ -1,7 +1,6 @@
 package de.firemage.autograder.core.check.general;
 
 import de.firemage.autograder.api.LinterException;
-import de.firemage.autograder.core.LocalizedMessage;
 import de.firemage.autograder.core.Problem;
 import de.firemage.autograder.core.ProblemType;
 import de.firemage.autograder.core.check.AbstractCheckTest;import de.firemage.autograder.core.file.StringSourceInfo;
@@ -11,7 +10,6 @@ import org.junit.jupiter.params.provider.CsvSource;
 
 import java.io.IOException;
 import java.util.List;
-import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
@@ -20,20 +18,14 @@ class TestMagicLiteral extends AbstractCheckTest {
 
     void assertMagicLiteral(Problem problem, String value) {
         String type = "number";
-        if (value.contains("'")) {
-            type = "character";
-        } else if (value.contains("\"")) {
+        if (value.startsWith("'")) {
+            type = "char";
+        } else if (value.startsWith("\"")) {
             type = "string";
         }
 
         assertEquals(
-            this.linter.translateMessage(new LocalizedMessage(
-                "magic-literal",
-                Map.of(
-                    "type", type,
-                    "value", value
-                )
-            )),
+            "%s is a magic %s.".formatted(value, type),
             this.linter.translateMessage(problem.getExplanation())
         );
     }
@@ -187,6 +179,7 @@ class TestMagicLiteral extends AbstractCheckTest {
             " Expression     | IsMagicLiteral ",
             " \"a\"          | true           ",
             " \"\"           | false          ",
+            " '''a'''        | true           ",
             " 0              | false          ",
             " 1              | false          ",
             " 2              | false          ",
@@ -238,6 +231,32 @@ class TestMagicLiteral extends AbstractCheckTest {
 
         assertMagicLiteral(problems.next(), "5");
 
+        problems.assertExhausted();
+    }
+
+    @Test
+    void testTextBlocks() throws IOException, LinterException {
+        ProblemIterator problems = this.checkIterator(StringSourceInfo.fromSourceString(
+            "Test",
+            """
+                class Test {
+                    private static final String CONSTANT = \"""
+                        Hello
+                        \""";
+
+                    void example() {
+                        String empty = \"""
+                            \""";
+                        String magic = \"""
+                            Hello
+                            World
+                            \""";
+                    }
+                }
+                """
+        ), PROBLEM_TYPES);
+
+        assertMagicLiteral(problems.next(), "\"\"\"\\nHello\\nWorld\\n\"\"\"");
         problems.assertExhausted();
     }
 }

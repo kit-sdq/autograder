@@ -9,6 +9,7 @@ import de.firemage.autograder.core.integrated.StaticAnalysis;
 import de.firemage.autograder.core.integrated.TypeUtil;
 import spoon.reflect.CtModel;
 import spoon.reflect.code.CtLiteral;
+import spoon.reflect.code.CtTextBlock;
 import spoon.reflect.declaration.CtField;
 import spoon.reflect.declaration.CtMethod;
 import spoon.reflect.declaration.CtModule;
@@ -28,7 +29,7 @@ import java.util.Set;
 public class MagicLiteral extends IntegratedCheck {
     private static final Set<Double> DEFAULT_IGNORED_NUMBERS = Set.of(-1.0, 0.0, 1.0, 2.0);
 
-    private <T> void visitLiteral(String magicType, CtLiteral<T> ctLiteral) {
+    private void reportLiteral(String messageKey, CtLiteral<?> ctLiteral) {
         CtMethod<?> parentMethod = ctLiteral.getParent(CtMethod.class);
         // allow magic literals in hashCode methods (some implementations use prime numbers)
         if (parentMethod != null && TypeUtil.isTypeEqualTo(parentMethod.getType(), int.class) && parentMethod.getSimpleName().equals("hashCode")
@@ -41,14 +42,27 @@ public class MagicLiteral extends IntegratedCheck {
             this.addLocalProblem(
                 ctLiteral,
                 new LocalizedMessage(
-                    "magic-literal",
-                    Map.of(
-                        "value", ctLiteral.toString().replace("\n", "\\n").replace("\r", "\\r"),
-                        "type", magicType
-                    )
+                    messageKey,
+                    Map.of("value", ctLiteral.toString().replace("\n", "\\n").replace("\r", "\\r"))
                 ),
                 ProblemType.MAGIC_LITERAL
             );
+        }
+    }
+
+    private void checkLiteral(CtLiteral<?> literal) {
+        if (literal.isImplicit() || !literal.getPosition().isValidPosition() || literal.getType() == null) {
+            return;
+        }
+
+        if (literal.getType().isPrimitive()) {
+            if (literal.getValue() instanceof Number number && !DEFAULT_IGNORED_NUMBERS.contains(number.doubleValue())) {
+                this.reportLiteral("magic-number", literal);
+            } else if (literal.getValue() instanceof Character) {
+                this.reportLiteral("magic-char", literal);
+            }
+        } else if (literal.getValue() instanceof String string && !string.isEmpty()) {
+            this.reportLiteral("magic-string", literal);
         }
     }
 
@@ -60,22 +74,14 @@ public class MagicLiteral extends IntegratedCheck {
             module.accept(new CtScanner() {
                 @Override
                 public <T> void visitCtLiteral(CtLiteral<T> ctLiteral) {
-                    if (ctLiteral.isImplicit() || !ctLiteral.getPosition().isValidPosition() || ctLiteral.getType() == null) {
-                        super.visitCtLiteral(ctLiteral);
-                        return;
-                    }
-
-                    if (ctLiteral.getType().isPrimitive()) {
-                        if (ctLiteral.getValue() instanceof Number number && !DEFAULT_IGNORED_NUMBERS.contains(number.doubleValue())) {
-                            visitLiteral("number", ctLiteral);
-                        } else if (ctLiteral.getValue() instanceof Character) {
-                            visitLiteral("char", ctLiteral);
-                        }
-                    } else if (ctLiteral.getValue() instanceof String string && !string.isEmpty()) {
-                        visitLiteral("string", ctLiteral);
-                    }
-
+                    checkLiteral(ctLiteral);
                     super.visitCtLiteral(ctLiteral);
+                }
+
+                @Override
+                public void visitCtTextBlock(CtTextBlock textBlock) {
+                    checkLiteral(textBlock);
+                    super.visitCtTextBlock(textBlock);
                 }
             });
         }
