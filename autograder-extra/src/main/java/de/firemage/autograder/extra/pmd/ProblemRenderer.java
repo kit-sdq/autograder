@@ -1,5 +1,6 @@
 package de.firemage.autograder.extra.pmd;
 
+import de.firemage.autograder.api.FailureInformation;
 import de.firemage.autograder.core.Problem;
 import de.firemage.autograder.core.file.SourceInfo;
 import net.sourceforge.pmd.lang.document.FileId;
@@ -28,6 +29,7 @@ public class ProblemRenderer extends AbstractIncrementingRenderer {
     private final SourceInfo sourceInfo;
     private final Map<String, ? extends PMDCheck> checks;
     private final List<Problem> problems = new ArrayList<>();
+    private final List<FailureInformation> failures = new ArrayList<>();
     private Collection<TextFile> sourceFiles = new ArrayList<>();
 
     ProblemRenderer(Map<String, ? extends PMDCheck> checks, SourceInfo sourceInfo) {
@@ -63,16 +65,14 @@ public class ProblemRenderer extends AbstractIncrementingRenderer {
     @Override
     public void renderFileViolations(Iterator<RuleViolation> violations) {
         violations.forEachRemaining(violation -> {
-            // TODO: Instead of catch-all + system.exit, use a field in this class to store exceptions and handle them in end?
-
-            // NOTE: the caller of this method catches all exceptions, so if something crashes, it will not be
-            //       visible without that printStackTrace
+            PMDCheck check = this.checks.get(violation.getRule().getName());
             try {
-                this.problems.add(new PMDInCodeProblem(this.checks.get(violation.getRule().getName()), violation, this.sourceInfo, this));
-            } catch (Exception exception) {
-                exception.printStackTrace();
-                // make sure the program stops running
-                System.exit(-1);
+                this.problems.add(new PMDInCodeProblem(check, violation, this.sourceInfo, this));
+            } catch (RuntimeException | AssertionError exception) {
+                String name = check == null ? "PMD" : check.getProblemType().name();
+                this.failures.add(new FailureInformation(name, new IllegalStateException(
+                    "PMD could not render a violation in " + violation.getFileId().getOriginalPath(), exception
+                )));
             }
         });
     }
@@ -84,7 +84,11 @@ public class ProblemRenderer extends AbstractIncrementingRenderer {
 
     @Override
     public void end() {
-        //TODO Don't ignore processing errors (via Report.ProcessingError)
+        for (Report.ProcessingError error : this.errors) {
+            this.failures.add(new FailureInformation("PMD", new IllegalStateException(
+                "PMD could not process " + error.getFileId().getOriginalPath(), error.getError()
+            )));
+        }
 
         for (Report.ConfigurationError error : configErrors) {
             LOG.error("PMD config error: " + error.issue());
@@ -103,5 +107,9 @@ public class ProblemRenderer extends AbstractIncrementingRenderer {
 
     public List<Problem> getProblems() {
         return Collections.unmodifiableList(this.problems);
+    }
+
+    List<FailureInformation> getFailures() {
+        return Collections.unmodifiableList(this.failures);
     }
 }

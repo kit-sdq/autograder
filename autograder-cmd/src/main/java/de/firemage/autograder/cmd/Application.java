@@ -126,7 +126,7 @@ public class Application implements Callable<Integer> {
             Consumer<Translatable> statusConsumer
     ) throws LinterException, IOException {
         if (outputJson) {
-            var problems = linter.checkFile(this.file, JavaVersion.fromString(this.javaVersion), checkConfiguration, statusConsumer);
+            var problems = this.runChecks(linter, checkConfiguration, statusConsumer);
             System.out.println(">> Problems <<");
             printProblemsAsJson(problems, linter);
             return;
@@ -136,7 +136,7 @@ public class Application implements Callable<Integer> {
             CmdUtil.beginSection("Checks");
             ProgressAnimation progress = new ProgressAnimation("Checking...");
             progress.start();
-            var problems = linter.checkFile(this.file, JavaVersion.fromString(this.javaVersion), checkConfiguration, statusConsumer);
+            var problems = this.runChecks(linter, checkConfiguration, statusConsumer);
             progress.finish("Completed checks");
 
             if (problems.isEmpty()) {
@@ -171,12 +171,19 @@ public class Application implements Callable<Integer> {
         CmdUtil.beginSection("Checks");
         ProgressAnimation progress = new ProgressAnimation("Checking...");
         progress.start();
-        var problems = linter.checkFile(this.file, JavaVersion.fromString(this.javaVersion), checkConfiguration, statusConsumer);
+        var problems = this.runChecks(linter, checkConfiguration, statusConsumer);
         progress.finish("Completed checks");
 
         printProblems(problems, linter);
 
         CmdUtil.endSection();
+    }
+
+    private List<? extends AbstractProblem> runChecks(
+        AbstractLinter linter, CheckConfiguration checkConfiguration, Consumer<Translatable> statusConsumer
+    ) throws LinterException, IOException {
+        return linter.checkFileFallible(this.file, JavaVersion.fromString(this.javaVersion), checkConfiguration,
+            statusConsumer, failure -> System.err.printf("%s failed: %s%n", failure.name(), failure.exception()));
     }
 
     @Override

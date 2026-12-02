@@ -25,9 +25,7 @@ import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.function.Consumer;
-import java.util.stream.Collectors;
 
 public class PMDLinter implements CodeLinter<PMDCheck> {
     private static final Language JAVA_LANGUAGE = LanguageRegistry.PMD.getLanguageById("java");
@@ -45,12 +43,26 @@ public class PMDLinter implements CodeLinter<PMDCheck> {
         List<? extends PMDCheck> checks,
         Consumer<? super Translatable> statusConsumer,
         Consumer<? super FailureInformation> failureConsumer
-    ) throws IOException {
+    ) {
         statusConsumer.accept(LinterStatus.RUNNING_PMD.getMessage());
 
+        ProblemRenderer renderer;
+        try {
+            renderer = analyze(submission, classLoader, checks);
+        } catch (Exception | AssertionError exception) {
+            failureConsumer.accept(new FailureInformation("PMD", new IllegalStateException("PMD failed to execute", exception)));
+            return List.of();
+        }
+
+        renderer.getFailures().forEach(failureConsumer);
+        return renderer.getProblems();
+    }
+
+    private static ProblemRenderer analyze(UploadedFile submission, ClassLoader classLoader, List<? extends PMDCheck> checks)
+        throws IOException {
         PMDConfiguration config = new PMDConfiguration();
 
-        LanguageVersion defaultVersion = Objects.requireNonNull(JAVA_LANGUAGE).getVersion(submission.getSource().getVersion().getVersionString());
+        LanguageVersion defaultVersion = JAVA_LANGUAGE.getVersion(submission.getSource().getVersion().getVersionString());
 
         config.setMinimumPriority(RulePriority.LOW);
         config.setIgnoreIncrementalAnalysis(true);
@@ -85,13 +97,8 @@ public class PMDLinter implements CodeLinter<PMDCheck> {
             renderer.setSourceFiles(collector.getCollectedFiles());
 
             pmd.performAnalysis();
-        } catch (Throwable exception) {
-            failureConsumer.accept(new FailureInformation(
-                "[%s]".formatted(rules.stream().map(Rule::getName).collect(Collectors.joining(", "))),
-                new IllegalStateException("PMD failed to execute", exception)
-            ));
         }
 
-        return renderer.getProblems();
+        return renderer;
     }
 }
