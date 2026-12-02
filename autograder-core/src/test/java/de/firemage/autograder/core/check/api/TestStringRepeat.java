@@ -28,6 +28,65 @@ class TestStringRepeat extends AbstractCheckTest {
     }
 
     @Test
+    void testRepeatedLiterals() throws LinterException, IOException {
+        var problems = this.checkIterator(StringSourceInfo.fromSourceString("Test", """
+            public class Test {
+                String[] strings() {
+                    return new String[] {"0000", "abcabcabc", "\\n\\n\\n", "abcab", "", "a", \"""
+                        line
+                        line
+                        \"""};
+                }
+            }
+            """), PROBLEM_TYPES);
+
+        assertReimplementation(problems.next(), "\"0\".repeat(4)");
+        assertReimplementation(problems.next(), "\"abc\".repeat(3)");
+        assertReimplementation(problems.next(), "\"\\n\".repeat(3)");
+        assertReimplementation(problems.next(), "\"line\\n\".repeat(2)");
+        problems.assertExhausted();
+    }
+
+    @Test
+    void testCompileTimeConstants() throws LinterException, IOException {
+        var problems = this.checkIterator(StringSourceInfo.fromSourceString("Test", """
+            @Test.Label("xxxx")
+            public class Test {
+                private static final String ZEROS = "0000";
+
+                @interface Label {
+                    String value() default "aaaa";
+                }
+
+                int classify(String value) {
+                    final String stars = "****";
+                    return switch (value) {
+                        case ZEROS, "!" + "1111", stars -> 1;
+                        default -> 0;
+                    };
+                }
+            }
+            """), PROBLEM_TYPES);
+
+        problems.assertExhausted();
+    }
+
+    @Test
+    void testLiteralIdentity() throws LinterException, IOException {
+        var problems = this.checkIterator(StringSourceInfo.fromSourceString("Test", """
+            public class Test {
+                boolean same(String value) {
+                    synchronized ("1111") {
+                        return value == "2222";
+                    }
+                }
+            }
+            """), PROBLEM_TYPES);
+
+        problems.assertExhausted();
+    }
+
+    @Test
     void testSimpleStringRepeat() throws LinterException, IOException {
         ProblemIterator problems = this.checkIterator(StringSourceInfo.fromSourceString(
             "Test",
@@ -47,6 +106,38 @@ class TestStringRepeat extends AbstractCheckTest {
         ), PROBLEM_TYPES);
 
         assertReimplementation(problems.next(), "result += s.repeat(n)");
+        problems.assertExhausted();
+    }
+
+    @Test
+    void testRepeatCharacterInBuilder() throws LinterException, IOException {
+        ProblemIterator problems = this.checkIterator(StringSourceInfo.fromSourceString(
+            "Test",
+            """
+                public class Test {
+                    void append(StringBuilder sb, char c, int count) {
+                        for (int i = 0; i < count; i++) {
+                            sb.append(c);
+                        }
+                        for (int i = 0; i < 3; i++) {
+                            sb.append('x');
+                        }
+                        for (int i = 0; i < count; i++) {
+                            sb.append(nextCharacter());
+                        }
+                        for (int i = 0; i < count; i++) {
+                            sb.append(i);
+                        }
+                    }
+                    char nextCharacter() {
+                        return 'x';
+                    }
+                }
+                """
+        ), PROBLEM_TYPES);
+
+        assertReimplementation(problems.next(), "if (count > 0) { sb.repeat(c, count); }");
+        assertReimplementation(problems.next(), "sb.repeat('x', 3)");
         problems.assertExhausted();
     }
 
