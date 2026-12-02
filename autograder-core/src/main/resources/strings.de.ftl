@@ -69,6 +69,7 @@ javadoc-stub-description = Die Beschreibung des JavaDoc-Kommentars ist leer
 javadoc-stub-tag = Nichtssagende Beschreibung für '{$tag}'
 
 javadoc-undocumented-throws = Die Exception '{$exp}' wird geworfen, aber nicht im JavaDoc-Kommentar erwähnt.
+javadoc-documented-exception-not-thrown = Die Exception '{$exception}' ist im JavaDoc-Kommentar dokumentiert, wird aber von der Methode nicht deklariert.
 
 todo-comment = TODOs sollten nicht in der finalen Abgabe vorhanden sein.
 
@@ -176,7 +177,9 @@ binary-operator-on-boolean = Statt '|' und '&' sollte man '||' und '&&' verwende
 
 object-datatype = Statt dem Datentyp 'Object', sollte die Variable '{$variable}' einen konkreten oder generischen Datentyp haben.
 
-magic-literal = {$value} ist ein(e) magic {$type}.
+magic-string = {$value} ist ein magic string.
+magic-number = {$value} ist eine magic number.
+magic-char = {$value} ist ein magic char.
 
 loop-should-be-do-while = Diese Schleife sollte eine do-while Schleife sein, weil der Code vor der Schleife, der gleiche wie in der Schleife ist: {$suggestion}
 

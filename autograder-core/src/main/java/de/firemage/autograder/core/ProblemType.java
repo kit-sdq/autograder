@@ -35,6 +35,12 @@ public enum ProblemType implements AbstractProblemType {
     USE_STRING_FORMATTED,
 
     /**
+     * Reports loops that convert a char array to a string one character at a time.
+     */
+    @HasFalsePositives
+    USE_STRING_CONSTRUCTOR,
+
+    /**
      * Reports all java.util.Optional<Boolean> types
      */
     OPTIONAL_TRI_STATE,
@@ -259,6 +265,12 @@ public enum ProblemType implements AbstractProblemType {
     JAVADOC_UNDOCUMENTED_THROWS,
 
     /**
+     * Reports checked exceptions documented in Javadoc that are not covered by the method's throws clause.
+     */
+    @HasFalsePositives
+    DOCUMENTED_EXCEPTION_NOT_THROWN,
+
+    /**
      * Reports javadoc tags that are not expected in that doc. Like an @author in a method.
      */
     @HasFalsePositives
@@ -347,6 +359,12 @@ public enum ProblemType implements AbstractProblemType {
      * Reports code where a boolean is compared to true or false. For example if (a == true) { ... } instead of if (a) { ... }.
      */
     REDUNDANT_BOOLEAN_EQUAL,
+
+    /**
+     * Reports pairs of boolean conjunctions that can be replaced by an equality or inequality comparison.
+     */
+    @HasFalsePositives
+    SIMPLIFY_BOOLEAN_COMPARISON,
 
     /**
      * Reports code where an else block is redundant, because the if block always returns.
@@ -1068,6 +1086,12 @@ public enum ProblemType implements AbstractProblemType {
      */
     @HasFalsePositives
     AVOID_STRING_CONCAT,
+
+    /**
+     * Reports explicit conversions of primitives that are already converted by string concatenation.
+     */
+    @HasFalsePositives
+    REDUNDANT_STRING_CONVERSION,
 
     /**
      * Reports code where {@link Character#isLetterOrDigit(char)} could be used.

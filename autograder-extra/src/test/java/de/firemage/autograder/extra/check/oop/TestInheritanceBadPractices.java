@@ -22,6 +22,52 @@ class TestInheritanceBadPractices extends AbstractCheckTest {
     );
 
     @Test
+    void testPublicConstructorAbstractClass() throws LinterException, IOException {
+        ProblemIterator problems = this.checkIterator(StringSourceInfo.fromSourceStrings(
+            Map.of(
+                "base.Parent", """
+                    package base;
+
+                    public abstract class Parent {
+                        public Parent() {
+                        }
+
+                        protected Parent(int value) {
+                        }
+                    }
+                    """,
+                "Child", """
+                    import base.Parent;
+
+                    public class Child extends Parent {
+                    }
+                    """,
+                "other.SecondChild", """
+                    package other;
+
+                    import base.Parent;
+
+                    public class SecondChild extends Parent {
+                        public SecondChild() {
+                            super(1);
+                        }
+                    }
+                    """
+            )
+        ), List.of(ProblemType.USE_DIFFERENT_VISIBILITY_PEDANTIC));
+
+        var problem = problems.next();
+        assertEquals(ProblemType.USE_DIFFERENT_VISIBILITY_PEDANTIC, problem.getProblemType());
+        assertEquals(
+            this.linter.translateMessage(new LocalizedMessage(
+                "use-different-visibility", Map.of("name", "Parent", "suggestion", "protected")
+            )),
+            this.linter.translateMessage(problem.getExplanation())
+        );
+        problems.assertExhausted();
+    }
+
+    @Test
     void testCompositionMessage() throws LinterException, IOException {
         var problems = this.check(StringSourceInfo.fromSourceString(
             "Test",

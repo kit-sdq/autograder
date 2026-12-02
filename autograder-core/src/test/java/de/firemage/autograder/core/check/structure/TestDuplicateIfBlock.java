@@ -260,6 +260,50 @@ class TestDuplicateIfBlock extends AbstractCheckTest {
     }
 
     @Test
+    void testFollowingIfWithComplexConditions() throws IOException, LinterException {
+        ProblemIterator problems = this.checkIterator(StringSourceInfo.fromSourceString(
+            "Main",
+            """
+                public class Main {
+                    void checkDecks(boolean isFirstDeckGiven, boolean isSecondDeckGiven, boolean isBothDeckGiven) {
+                        if (isFirstDeckGiven && isSecondDeckGiven && !isBothDeckGiven) {
+                            return;
+                        }
+
+                        if (isBothDeckGiven && !isFirstDeckGiven && !isSecondDeckGiven) {
+                            return;
+                        }
+                    }
+                }
+                """
+        ), PROBLEM_TYPES);
+
+        problems.assertExhausted();
+    }
+
+    @Test
+    void testFollowingIfAtBooleanOperatorLimit() throws IOException, LinterException {
+        ProblemIterator problems = this.checkIterator(StringSourceInfo.fromSourceString(
+            "Main",
+            """
+                public class Main {
+                    void check(boolean a, boolean b, boolean c, boolean d) {
+                        if (a && b) {
+                            return;
+                        }
+                        if (c && d) {
+                            return;
+                        }
+                    }
+                }
+                """
+        ), PROBLEM_TYPES);
+
+        assertDuplicate(problems.next(), List.of("a && b", "c && d"));
+        problems.assertExhausted();
+    }
+
+    @Test
     void testFollowingIf() throws IOException, LinterException {
         ProblemIterator problems = this.checkIterator(StringSourceInfo.fromSourceString(
             "Main",

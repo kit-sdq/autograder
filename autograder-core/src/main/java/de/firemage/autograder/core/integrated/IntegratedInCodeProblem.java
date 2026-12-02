@@ -18,6 +18,10 @@ public class IntegratedInCodeProblem extends Problem {
         this.element = element;
     }
 
+    public CtElement getElement() {
+        return this.element;
+    }
+
     public static CodePosition mapSourceToCode(CtElement element, SourceInfo sourceInfo) {
         return CodePosition.fromSourcePosition(element.getPosition(), element, sourceInfo);
     }

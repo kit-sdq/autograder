@@ -20,14 +20,13 @@ import spoon.reflect.code.CtVariableRead;
 import spoon.reflect.code.LiteralBase;
 import spoon.reflect.code.UnaryOperatorKind;
 import spoon.reflect.declaration.CtElement;
-import spoon.reflect.declaration.CtEnum;
-import spoon.reflect.declaration.CtEnumValue;
 import spoon.reflect.declaration.CtTypedElement;
 import spoon.reflect.declaration.CtVariable;
 import spoon.reflect.eval.PartialEvaluator;
 import spoon.reflect.reference.CtExecutableReference;
 import spoon.reflect.reference.CtTypeReference;
 import spoon.reflect.visitor.CtScanner;
+import spoon.reflect.visitor.filter.TypeFilter;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -72,6 +71,16 @@ public final class ExpressionUtil {
     public static boolean isBoolean(CtTypedElement<?> ctTypedElement) {
         CtTypeReference<?> ctTypeReference = ctTypedElement.getType();
         return ctTypeReference != null && TypeUtil.isTypeEqualTo(ctTypeReference, boolean.class, Boolean.class);
+    }
+
+    public static long countBooleanOperators(CtExpression<?> expression) {
+        return expression.getElements(new TypeFilter<>(CtBinaryOperator.class)).stream()
+            .filter(operator -> switch (operator.getKind()) {
+                case AND, OR -> true;
+                case BITAND, BITOR, BITXOR -> isBoolean(operator);
+                default -> false;
+            })
+            .count();
     }
 
     public static Optional<Boolean> tryGetBooleanLiteral(CtExpression<?> expression) {
@@ -453,30 +462,28 @@ public final class ExpressionUtil {
                     result.setRightHandOperand(negate(result.getRightHandOperand()));
                     return result;
                 }
-                // !(a >= b) -> a < b
-                case GE -> {
-                    result.setKind(BinaryOperatorKind.LT);
-                    return result;
-                }
-                // !(a > b) -> a <= b
-                case GT -> {
-                    result.setKind(BinaryOperatorKind.LE);
-                    return result;
-                }
-                // !(a <= b) -> a > b
-                case LE -> {
-                    result.setKind(BinaryOperatorKind.GT);
-                    return result;
-                }
-                // !(a < b) -> a >= b
-                case LT -> {
-                    result.setKind(BinaryOperatorKind.GE);
-                    return result;
+                case GE, GT, LE, LT -> {
+                    // Opposite relational operators are only complements for integral operands because of NaN.
+                    if (isIntegral(ctBinaryOperator.getLeftHandOperand()) && isIntegral(ctBinaryOperator.getRightHandOperand())) {
+                        result.setKind(switch (ctBinaryOperator.getKind()) {
+                            case GE -> BinaryOperatorKind.LT;
+                            case GT -> BinaryOperatorKind.LE;
+                            case LE -> BinaryOperatorKind.GT;
+                            case LT -> BinaryOperatorKind.GE;
+                            default -> throw new IllegalStateException("Expected a relational operator");
+                        });
+                        return result;
+                    }
                 }
             }
         }
 
         return FactoryUtil.createUnaryOperator(UnaryOperatorKind.NOT, ctExpression.clone());
+    }
+
+    private static boolean isIntegral(CtExpression<?> expression) {
+        CtTypeReference<?> type = getExpressionType(expression);
+        return type != null && TypeUtil.isTypeEqualTo(type.unbox(), byte.class, short.class, char.class, int.class, long.class);
     }
 
     public static <T> CtExpression<T> resolveCtExpression(CtExpression<T> ctExpression) {

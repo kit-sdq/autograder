@@ -70,6 +70,41 @@ class TestRedundantAssignment extends AbstractCheckTest {
     }
 
     @Test
+    void testImmediatelyOverwrittenArrayElement() throws IOException, LinterException {
+        ProblemIterator problems = this.checkIterator(StringSourceInfo.fromSourceString(
+            "Test",
+            """
+                public class Test {
+                    private static final int INDEX = 0;
+                    private final int[] statusValues = new int[1];
+
+                    void assign(int attack, int defense) {
+                        statusValues[INDEX] = attack;
+                        statusValues[INDEX] = defense;
+                        statusValues[INDEX] = next();
+                        statusValues[INDEX] = defense;
+                        System.out.println(statusValues[INDEX]);
+                        statusValues[INDEX] = attack;
+                        statusValues[INDEX] += defense;
+                    }
+
+                    void readBetweenAssignments(int[] values, int index) {
+                        values[index] = 1;
+                        values[index] = values[index] + 1;
+                    }
+
+                    private int next() {
+                        return statusValues[INDEX];
+                    }
+                }
+                """
+        ), PROBLEM_TYPES);
+
+        assertEquals(6, problems.next().getPosition().startLine());
+        problems.assertExhausted();
+    }
+
+    @Test
     void testAllowedAssignment() throws IOException, LinterException {
         ProblemIterator problems = this.checkIterator(StringSourceInfo.fromSourceString(
             "Test",

@@ -140,7 +140,7 @@ public class UnusedCodeElementCheck extends IntegratedCheck {
             @Override
             public <T> void visitCtMethod(CtMethod<T> ctMethod) {
                 if (MethodHierarchy.isOverridingMethod(ctMethod)
-                    || MethodUtil.isMainMethod(ctMethod)) {
+                    || MethodUtil.isMainMethodCandidate(ctMethod)) {
                     super.visitCtMethod(ctMethod);
                     return;
                 }

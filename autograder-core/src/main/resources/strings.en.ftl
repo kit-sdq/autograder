@@ -70,6 +70,7 @@ javadoc-stub-description = Javadoc has an empty description
 javadoc-stub-tag = Stub description for '{$tag}'
 
 javadoc-undocumented-throws = The exception {$exp} is thrown, but not mentioned in the javadoc comment.
+javadoc-documented-exception-not-thrown = The checked exception {$exception} is documented in Javadoc, but the method does not declare it.
 
 todo-comment = TODOs should not be in the final submission.
 
@@ -180,7 +181,9 @@ binary-operator-on-boolean = Instead of '|' and '&' one should use '||' and '&&'
 
 object-datatype = Instead of the datatype 'Object', the variable '{$variable}' should have a concrete or generic datatype.
 
-magic-literal = {$value} is a magic {$type}.
+magic-string = {$value} is a magic string.
+magic-number = {$value} is a magic number.
+magic-char = {$value} is a magic char.
 
 loop-should-be-do-while = This loop should be a do-while loop, because the code before the loop is the same as the code in the loop: {$suggestion}
 

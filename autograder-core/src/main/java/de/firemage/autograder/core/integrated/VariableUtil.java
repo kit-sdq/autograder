@@ -1,12 +1,15 @@
 package de.firemage.autograder.core.integrated;
 
 import spoon.reflect.code.CtExpression;
+import spoon.reflect.code.CtVariableRead;
 import spoon.reflect.code.CtVariableWrite;
 import spoon.reflect.declaration.CtElement;
 import spoon.reflect.declaration.CtVariable;
 import spoon.reflect.declaration.ModifierKind;
 import spoon.reflect.reference.CtExecutableReference;
 import spoon.reflect.reference.CtFieldReference;
+import spoon.reflect.reference.CtLocalVariableReference;
+import spoon.reflect.reference.CtParameterReference;
 import spoon.reflect.reference.CtReference;
 import spoon.reflect.reference.CtTypeReference;
 import spoon.reflect.reference.CtVariableReference;
@@ -15,6 +18,12 @@ import java.util.Optional;
 
 public final class VariableUtil {
     private VariableUtil() {
+    }
+
+    public static boolean isLocalOrParameterRead(CtExpression<?> expression) {
+        return expression instanceof CtVariableRead<?> read
+            && read.getTypeCasts().isEmpty()
+            && (read.getVariable() instanceof CtLocalVariableReference<?> || read.getVariable() instanceof CtParameterReference<?>);
     }
 
     public static boolean isEffectivelyFinal(CtVariable<?> ctVariable) {

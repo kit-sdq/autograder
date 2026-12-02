@@ -228,7 +228,7 @@ class TestRedundantModifier extends AbstractCheckTest {
                     enum NestedEnum {} //# ok
                     record NestedRecord() {} //# ok
 
-                    static class NestedClass2 {} //# not ok: static
+                    static class NestedClass2 {} //# ok
                     static interface NestedInterface2 {} //# not ok: static
                     static enum NestedEnum2 {} //# not ok: static
                     static record NestedRecord2() {} //# not ok: static
@@ -236,7 +236,6 @@ class TestRedundantModifier extends AbstractCheckTest {
                 """
         ), PROBLEM_TYPES);
 
-        assertEqualsRedundant(problems.next(), "static");
         assertEqualsRedundant(problems.next(), "static");
         assertEqualsRedundant(problems.next(), "static");
         assertEqualsRedundant(problems.next(), "static");

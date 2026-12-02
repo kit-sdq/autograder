@@ -6,6 +6,7 @@ import de.firemage.autograder.core.Problem;
 import de.firemage.autograder.core.ProblemType;
 import de.firemage.autograder.core.check.AbstractCheckTest;import de.firemage.autograder.core.file.SourceInfo;
 import de.firemage.autograder.core.file.StringSourceInfo;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
@@ -70,6 +71,83 @@ class TestMethodJavadocCheck extends AbstractCheckTest {
                 }
                 """.formatted(makeJavadoc(javadocEntries), returnType, parameter)
         );
+    }
+
+    @Test
+    void inheritsParameterDocumentationThroughOverrides() throws IOException, LinterException {
+        this.checkIterator(StringSourceInfo.fromSourceString("Test", """
+            interface Revealer<T> {
+                /**
+                 * Reveals the piece.
+                 *
+                 * @param result receives the reveal event
+                 */
+                void reveal(T result);
+            }
+
+            abstract class Piece implements Revealer<ActionResult> {
+                @Override
+                public abstract void reveal(ActionResult action);
+            }
+
+            public class Test extends Piece {
+                /** Does nothing because this piece is always revealed. */
+                @Override
+                public void reveal(ActionResult eventManager) {}
+            }
+
+            class ActionResult {}
+            """), PROBLEM_TYPES).assertExhausted();
+    }
+
+    @Test
+    void reportsMissingDocumentationWhenAnOverrideCannotInheritIt() throws IOException, LinterException {
+        ProblemIterator problems = this.checkIterator(StringSourceInfo.fromSourceString("Test", """
+            class Piece {
+                void reveal(int result) {}
+            }
+
+            public class Test extends Piece {
+                /**
+                 * Does nothing because this piece is always revealed.
+                 *
+                 * @param result the old parameter name
+                 */
+                @Override
+                void reveal(int eventManager) {}
+            }
+            """), PROBLEM_TYPES);
+
+        assertEqualsMissing(problems.next(), "eventManager");
+        assertEqualsUnknownParam(problems.next(), "result");
+        problems.assertExhausted();
+    }
+
+    @Test
+    void doesNotInheritFromPackagePrivateMethodInAnotherPackage() throws IOException, LinterException {
+        ProblemIterator problems = this.checkIterator(StringSourceInfo.fromSourceStrings(Map.of(
+            "pieces.Piece", """
+                package pieces;
+
+                public class Piece {
+                    /**
+                     * Reveals the piece.
+                     *
+                     * @param result receives the reveal event
+                     */
+                    void reveal(int result) {}
+                }
+                """,
+            "Test", """
+                public class Test extends pieces.Piece {
+                    /** Reveals another piece. */
+                    public void reveal(int eventManager) {}
+                }
+                """
+        )), PROBLEM_TYPES);
+
+        assertEqualsMissing(problems.next(), "eventManager");
+        problems.assertExhausted();
     }
 
     @ParameterizedTest

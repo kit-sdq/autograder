@@ -339,6 +339,114 @@ class TestRedundantVariable extends AbstractCheckTest {
     }
 
     @Test
+    void testAssignmentFromConstructorAndMethod() throws IOException, LinterException {
+        ProblemIterator problems = this.checkIterator(StringSourceInfo.fromSourceString(
+            "Test",
+            """
+                public class Test {
+                    private final NavSystem navSystem = new NavSystem();
+                    private Route currentRoute;
+
+                    void setTerrain(int width, int height, int[][] fieldMatrix, Object rover, Object target) {
+                        Terrain terrain = new Terrain(width, height, fieldMatrix, rover, target);
+                        this.navSystem.terrain = terrain;
+                    }
+
+                    void setRoute(int startingSegment, int startTime, int endTime, int skillRating) {
+                        Route bestRoute = RoutePlanner.getBestRouteFrom(
+                            startingSegment, startingSegment, startTime, endTime, new RouteConfig(skillRating)
+                        );
+                        currentRoute = bestRoute;
+                    }
+                }
+
+                class NavSystem {
+                    Terrain terrain;
+                }
+
+                record Terrain(int width, int height, int[][] fieldMatrix, Object rover, Object target) {}
+                record RouteConfig(int skillRating) {}
+                class Route {}
+
+                class RoutePlanner {
+                    static Route getBestRouteFrom(int first, int last, int start, int end, RouteConfig config) {
+                        return new Route();
+                    }
+                }
+                """
+        ), PROBLEM_TYPES);
+
+        assertEqualsRedundant(problems.next(), "terrain", "this.navSystem.terrain = new Terrain(width, height, fieldMatrix, rover, target)");
+        assertEqualsRedundant(problems.next(), "bestRoute",
+            "currentRoute = RoutePlanner.getBestRouteFrom(startingSegment, startingSegment, startTime, endTime, new RouteConfig(skillRating))");
+        problems.assertExhausted();
+    }
+
+    @Test
+    void testKeepReadableOrUnsafeTemporaries() throws IOException, LinterException {
+        ProblemIterator problems = this.checkIterator(StringSourceInfo.fromSourceString(
+            "Test",
+            """
+                public class Test {
+                    private Holder holder = new Holder();
+                    private Object target;
+
+                    boolean isReady(boolean a, boolean b) {
+                        boolean ready = a && b;
+                        return ready;
+                    }
+
+                    void assign() {
+                        Object value = makeValue();
+                        this.holder.value = value;
+                    }
+
+                    void assignAfterConversion() {
+                        long count = Integer.parseInt("1");
+                        target = count;
+                    }
+
+                    void assignAndReuse() {
+                        Object value = makeValue();
+                        target = value;
+                        System.out.println(value);
+                    }
+
+                    Object makeValue() {
+                        this.holder = new Holder();
+                        return new Object();
+                    }
+
+                    static class Holder {
+                        Object value;
+                    }
+                }
+                """
+        ), PROBLEM_TYPES);
+
+        problems.assertExhausted();
+    }
+
+    @Test
+    void testInlineAliasWithSharedNamePrefix() throws IOException, LinterException {
+        ProblemIterator problems = this.checkIterator(StringSourceInfo.fromSourceString(
+            "Test",
+            """
+                public class Test {
+                    int get() {
+                        int value = 5;
+                        int valueCopy = value;
+                        return valueCopy + 1;
+                    }
+                }
+                """
+        ), PROBLEM_TYPES);
+
+        assertEqualsRedundant(problems.next(), "value", "int valueCopy = 5");
+        problems.assertExhausted();
+    }
+
+    @Test
     void testRedundantSwitchExpression() throws IOException, LinterException {
         ProblemIterator problems = this.checkIterator(StringSourceInfo.fromSourceString(
             "Test",

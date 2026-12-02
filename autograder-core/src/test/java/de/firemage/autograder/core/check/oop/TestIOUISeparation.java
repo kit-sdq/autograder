@@ -6,6 +6,8 @@ import de.firemage.autograder.core.Problem;
 import de.firemage.autograder.core.ProblemType;
 import de.firemage.autograder.core.check.AbstractCheckTest;import de.firemage.autograder.core.file.StringSourceInfo;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import java.io.IOException;
 import java.util.ArrayList;
@@ -136,6 +138,66 @@ class TestIOUISeparation extends AbstractCheckTest {
 
         assertEqualsInput(problems.next(), "Other:L8");
         assertEqualsOutput(problems.next(), "Other:L13");
+
+        problems.assertExhausted();
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+        "IO.readln() | IO.println()",
+        "readln(\"Name: \") | print(\"Hello\")",
+        "IO.readln(\"Name: \") | IO.println(\"Hello\")"
+    })
+    void testJava25IOWithLegacyCalls(String read, String write) throws IOException, LinterException {
+        ProblemIterator problems = this.checkIterator(StringSourceInfo.fromSourceStrings(
+            Map.ofEntries(
+                Map.entry("a.Modern", """
+                    package a;
+
+                    import static java.lang.IO.*;
+
+                    public class Modern {
+                        void interact() {
+                            %s;
+                            %s;
+                        }
+                    }
+                    """.formatted(read, write)),
+                makeClass("b", "Legacy", true, true)
+            )
+        ), PROBLEM_TYPES);
+
+        assertEquals(ProblemType.UI_INPUT_SEPARATION, problems.next().getProblemType());
+        assertEquals(ProblemType.UI_OUTPUT_SEPARATION, problems.next().getProblemType());
+        problems.assertExhausted();
+    }
+
+    @Test
+    void testJava25IOInMainAndUnrelatedIOClass() throws IOException, LinterException {
+        ProblemIterator problems = this.checkIterator(StringSourceInfo.fromSourceStrings(
+            Map.ofEntries(
+                Map.entry("Main", """
+                    void main() {
+                        IO.println(IO.readln());
+                    }
+                    """),
+                makeClass("", "Console", List.of("""
+                    void interact() {
+                        IO.println(IO.readln());
+                    }
+                    """)),
+                makeClass("", "Other", List.of("""
+                    void interact() {
+                        IO.println(IO.readln());
+                    }
+
+                    private static class IO {
+                        static String readln() { return ""; }
+                        static void println(Object value) {}
+                    }
+                    """))
+            )
+        ), PROBLEM_TYPES);
 
         problems.assertExhausted();
     }

@@ -1,5 +1,7 @@
 package de.firemage.autograder.core.integrated;
 
+import spoon.javadoc.api.elements.JavadocElement;
+import spoon.javadoc.api.parsing.JavadocParser;
 import spoon.processing.FactoryAccessor;
 import spoon.reflect.code.CtJavaDoc;
 import spoon.reflect.cu.SourcePosition;
@@ -13,6 +15,7 @@ import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.Iterator;
 import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.NoSuchElementException;
 import java.util.Objects;
 import java.util.Optional;
@@ -103,6 +106,20 @@ public final class ElementUtil {
             return Optional.empty();
         } else {
             return Optional.of(element.getComments().get(0).asJavaDoc());
+        }
+    }
+
+    public static List<JavadocElement> parseJavadoc(CtJavaDoc javadoc) {
+        try {
+            String raw = javadoc.getRawContent();
+            // Virtual source files can have a modeled comment without original source text.
+            return new JavadocParser(raw.isBlank() ? javadoc.toString() : raw, javadoc.getParent()).parse();
+        } catch (AssertionError e) {
+            // the javadoc parser did throw an assertion error on javadoc that was not valid, but the code did compile,
+            // so this is caught here to prevent the whole thing from crashing;
+            //
+            // The javadoc in question was:  "/**\n     * @param length the {@param string} and {@param value}.\n     */"
+            return List.of();
         }
     }
 

@@ -109,15 +109,11 @@ public class RedundantModifier extends IntegratedCheck {
             this.checkCtInterface(ctInterface);
         }
 
-        // static modifier is redundant for nested interfaces, enums and records, because they are final by definition
+        // Nested interfaces, enums and records are implicitly static.
         //
         // nested types in interfaces are covered by the `checkCtInterface`, therefore they are not checked here
         if ((ctType.getDeclaringType() == null || !ctType.getDeclaringType().isInterface())
             && (ctType instanceof CtRecord || ctType.isEnum() || ctType.isInterface())) {
-            this.reportIfHasModifier(ctType, ModifierKind.STATIC);
-        }
-        // static modifier is redundant for nested classes inside enums, because they are implicitly static
-        else if (ctType.isClass() && ctType.getDeclaringType() != null && ctType.getDeclaringType().isEnum()) {
             this.reportIfHasModifier(ctType, ModifierKind.STATIC);
         }
 

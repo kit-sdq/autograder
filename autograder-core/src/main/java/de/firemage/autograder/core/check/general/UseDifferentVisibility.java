@@ -125,7 +125,7 @@ public class UseDifferentVisibility extends IntegratedCheck {
                 }
 
                 Visibility currentVisibility = Visibility.of(ctTypeMember);
-                if (ctTypeMember instanceof CtMethod<?> ctMethod && (MethodUtil.isMainMethod(ctMethod) || MethodHierarchy.isOverridingMethod(ctMethod))) {
+                if (ctTypeMember instanceof CtMethod<?> ctMethod && (MethodUtil.isMainMethodCandidate(ctMethod) || MethodHierarchy.isOverridingMethod(ctMethod))) {
                     return;
                 }
 

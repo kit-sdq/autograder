@@ -99,7 +99,7 @@ public final class CodeModel implements AutoCloseable {
             this.mainMethod = this.getModel()
                 .getElements(new NamedElementFilter<>(CtMethod.class, "main"))
                 .stream()
-                .filter(MethodUtil::isMainMethod)
+                .filter(MethodUtil::isMainMethodCandidate)
                 .findFirst()
                 .map(ctMethod -> (CtMethod<Void>) ctMethod);
         }

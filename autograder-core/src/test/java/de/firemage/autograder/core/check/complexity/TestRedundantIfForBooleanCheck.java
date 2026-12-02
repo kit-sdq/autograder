@@ -216,7 +216,27 @@ class TestRedundantIfForBooleanCheck extends AbstractCheckTest {
                 """
         ), PROBLEM_TYPES);
 
-        assertEqualsRedundant(problems.next(), "return a && b && !c || (e || f)");
+        problems.assertExhausted();
+    }
+
+    @Test
+    void testGuardWithCompoundReturn() throws IOException, LinterException {
+        ProblemIterator problems = this.checkIterator(StringSourceInfo.fromSourceString(
+            "Test",
+            """
+                public class Test {
+                    private int minArguments;
+                    private int maxArguments;
+
+                    public boolean isValidArgumentCount(int count) {
+                        if (count < minArguments) {
+                            return false;
+                        }
+                        return maxArguments < minArguments || count <= maxArguments;
+                    }
+                }
+                """
+        ), PROBLEM_TYPES);
 
         problems.assertExhausted();
     }
