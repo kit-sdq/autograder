@@ -35,6 +35,12 @@ public enum ProblemType implements AbstractProblemType {
     USE_STRING_FORMATTED,
 
     /**
+     * Reports loops that convert a char array to a string one character at a time.
+     */
+    @HasFalsePositives
+    USE_STRING_CONSTRUCTOR,
+
+    /**
      * Reports all java.util.Optional<Boolean> types
      */
     OPTIONAL_TRI_STATE,
