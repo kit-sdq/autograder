@@ -24,9 +24,9 @@ public class RuntimeExceptionCatchCheck extends IntegratedCheck {
         staticAnalysis.processWith(new AbstractProcessor<CtCatch>() {
             @Override
             public void process(CtCatch ctCatch) {
-                CtTypeReference<?> runtimeException = ctCatch.getFactory().createCtTypeReference(java.lang.RuntimeException.class);
-                CtTypeReference<?> varType = ctCatch.getParameter().getType();
-
+                if (ctCatch.isImplicit() || !ctCatch.getPosition().isValidPosition()) {
+                    return;
+                }
 
                 List<CtStatement> statements = StatementUtil.getEffectiveStatements(ctCatch.getBody());
                 // catching an exception to throw another is okay
@@ -34,12 +34,18 @@ public class RuntimeExceptionCatchCheck extends IntegratedCheck {
                     return;
                 }
 
-                if (varType.isSubtypeOf(runtimeException) && !ALLOWED_EXCEPTIONS.contains(varType.getQualifiedName())) {
+                CtTypeReference<?> runtimeException = ctCatch.getFactory().createCtTypeReference(RuntimeException.class);
+                for (CtTypeReference<?> type : ctCatch.getParameter().getMultiTypes()) {
+                    if (!type.isSubtypeOf(runtimeException) || ALLOWED_EXCEPTIONS.contains(type.getQualifiedName())
+                        || ExceptionControlFlowCheck.shouldNeverBeCaught(type)) {
+                        continue;
+                    }
+
                     addLocalProblem(
-                        ctCatch.getParameter(),
+                        ExceptionControlFlowCheck.catchLocation(ctCatch, type),
                         new LocalizedMessage(
                             "runtime-exception-caught",
-                            Map.of("exception", ctCatch.getParameter().getType().getSimpleName())
+                            Map.of("exception", type.getSimpleName())
                         ),
                         ProblemType.RUNTIME_EXCEPTION_CAUGHT
                     );

@@ -9,6 +9,7 @@ import de.firemage.autograder.core.integrated.TypeUtil;
 import spoon.reflect.code.CtCatch;
 import spoon.reflect.code.CtThrow;
 import spoon.reflect.code.CtTry;
+import spoon.reflect.declaration.CtElement;
 import spoon.reflect.reference.CtTypeReference;
 import spoon.reflect.visitor.CtScanner;
 
@@ -18,6 +19,26 @@ import java.util.Map;
 
 @ExecutableCheck(reportedProblems = {ProblemType.EXCEPTION_CAUGHT_IN_SURROUNDING_BLOCK, ProblemType.EXCEPTION_SHOULD_NEVER_BE_CAUGHT})
 public class ExceptionControlFlowCheck extends IntegratedCheck {
+    static boolean shouldNeverBeCaught(CtTypeReference<?> type) {
+        return TypeUtil.isTypeEqualTo(
+            type,
+            NullPointerException.class,
+            ArithmeticException.class,
+            ArrayIndexOutOfBoundsException.class,
+            ArrayStoreException.class,
+            ClassCastException.class,
+            IndexOutOfBoundsException.class,
+            NegativeArraySizeException.class,
+            StringIndexOutOfBoundsException.class
+        ) || type.isSubtypeOf(type.getFactory().createCtTypeReference(Error.class));
+    }
+
+    static CtElement catchLocation(CtCatch catchBlock, CtTypeReference<?> type) {
+        return catchBlock.getParameter().getMultiTypes().size() > 1 && type.getPosition().isValidPosition()
+            ? type
+            : catchBlock.getParameter();
+    }
+
     @Override
     protected void check(StaticAnalysis staticAnalysis) {
         staticAnalysis.getModel().getRootPackage().accept(new CtScanner() {
@@ -59,22 +80,9 @@ public class ExceptionControlFlowCheck extends IntegratedCheck {
                 }
 
                 for (CtTypeReference<?> ctTypeReference : ctCatch.getParameter().getMultiTypes()) {
-                    if (TypeUtil.isTypeEqualTo(
-                        ctTypeReference,
-                        java.lang.NullPointerException.class,
-                        java.lang.ArithmeticException.class,
-                        java.lang.ArrayIndexOutOfBoundsException.class,
-                        java.lang.ArrayStoreException.class,
-                        java.lang.ClassCastException.class,
-                        java.lang.IndexOutOfBoundsException.class,
-                        java.lang.NegativeArraySizeException.class,
-                        // I think those two are covered by artemis:
-                        // java.lang.RuntimeException.class,
-                        // java.lang.Exception.class,
-                        java.lang.StringIndexOutOfBoundsException.class
-                    ) || ctTypeReference.isSubtypeOf(ctCatch.getFactory().createCtTypeReference(java.lang.Error.class))) {
+                    if (shouldNeverBeCaught(ctTypeReference)) {
                         addLocalProblem(
-                            ctCatch.getParameter(),
+                            catchLocation(ctCatch, ctTypeReference),
                             new LocalizedMessage(
                                 "exception-controlflow-should-not-be-caught",
                                 Map.of("exception", ctTypeReference.getSimpleName())
