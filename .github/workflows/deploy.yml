@@ -60,7 +60,6 @@ jobs:
         java-version: ${{ steps.jve.outputs.java_major_version }}
         distribution: 'temurin'
 
-    # Maven 3.10 breaks snapshot deployment to Central (HTTP 401)
     - name: Set up Maven
       uses: stCarolas/setup-maven@v5
       with:
@@ -70,11 +69,6 @@ jobs:
       shell: bash
       run: mvn -U -B verify
 
-    - name: Set maven settings.xml
-      uses: whelk-io/maven-settings-xml-action@v22
-      with:
-        servers: '[{ "id": "central", "username": "${{ secrets.CENTRAL_USER }}", "password": "${{ secrets.CENTRAL_TOKEN }}" }]'
-
     - name: Import GPG key
       uses: crazy-max/ghaction-import-gpg@v7
       with:
@@ -82,4 +76,7 @@ jobs:
 
     - name: Publish Package
       shell: bash
-      run: mvn -DskipTests -P deployment -U -B deploy
+      env:
+        CENTRAL_USER: ${{ secrets.CENTRAL_USER }}
+        CENTRAL_TOKEN: ${{ secrets.CENTRAL_TOKEN }}
+      run: mvn --settings .github/maven-deploy-settings.xml -DskipTests -P deployment -U -B deploy
