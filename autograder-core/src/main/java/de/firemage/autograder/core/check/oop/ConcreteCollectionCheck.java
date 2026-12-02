@@ -290,7 +290,11 @@ public class ConcreteCollectionCheck extends IntegratedCheck {
                 this.scan(CtRole.ANNOTATION, ctRecord.getAnnotations());
                 this.scan(CtRole.INTERFACE, ctRecord.getSuperInterfaces());
                 this.scan(CtRole.TYPE_PARAMETER, ctRecord.getFormalCtTypeParameters());
-                ctRecord.getFields().forEach(this::visitCtField);
+                // Generated backing fields can lack source positions for their types.
+                ctRecord.getRecordComponents().forEach(component -> checkCtTypeReference(component.getType()));
+                ctRecord.getFields().stream()
+                    .filter(field -> !field.isImplicit())
+                    .forEach(this::visitCtField);
                 this.scan(CtRole.COMMENT, ctRecord.getComments());
                 this.exit(ctRecord);
             }

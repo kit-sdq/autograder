@@ -10,6 +10,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
 import java.io.IOException;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 
@@ -205,7 +206,7 @@ class TestConcreteCollectionCheck extends AbstractCheckTest {
 
     @Test
     void testConcreteCollectionInTypes() throws IOException, LinterException {
-        ProblemIterator problems = this.checkIterator(StringSourceInfo.fromSourceString(
+        List<Problem> problems = this.check(StringSourceInfo.fromSourceString(
             "Test",
             """
                 import java.util.ArrayList;
@@ -245,12 +246,18 @@ class TestConcreteCollectionCheck extends AbstractCheckTest {
                 """
         ), PROBLEM_TYPES);
 
-        assertEqualsConcrete(problems.next(), "ArrayList<String>");
-        assertEqualsConcrete(problems.next(), "ArrayList<String>");
-        assertEqualsConcrete(problems.next(), "TreeMap<Integer, String>");
-        assertEqualsConcrete(problems.next(), "ArrayList<String>");
+        List<Problem> sortedProblems = problems.stream()
+            .sorted(Comparator.comparingInt(problem -> problem.getPosition().startLine()))
+            .toList();
 
-        problems.assertExhausted();
+        assertEquals(
+            List.of(8, 18, 21, 29),
+            sortedProblems.stream().map(problem -> problem.getPosition().startLine()).toList()
+        );
+        assertEqualsConcrete(sortedProblems.get(0), "ArrayList<String>");
+        assertEqualsConcrete(sortedProblems.get(1), "ArrayList<String>");
+        assertEqualsConcrete(sortedProblems.get(2), "TreeMap<Integer, String>");
+        assertEqualsConcrete(sortedProblems.get(3), "ArrayList<String>");
     }
 
     @Test
