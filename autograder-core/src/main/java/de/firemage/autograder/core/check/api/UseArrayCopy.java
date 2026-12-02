@@ -28,8 +28,6 @@ import spoon.reflect.code.CtStatement;
 import spoon.reflect.code.CtVariableRead;
 import spoon.reflect.code.UnaryOperatorKind;
 import spoon.reflect.factory.Factory;
-import spoon.reflect.reference.CtLocalVariableReference;
-import spoon.reflect.reference.CtParameterReference;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -43,24 +41,18 @@ public class UseArrayCopy extends IntegratedCheck {
             && range.loopVariable().equals(read.getVariable());
     }
 
-    private static boolean isLocalOrParameterRead(CtExpression<?> expression) {
-        return expression instanceof CtVariableRead<?> read
-            && read.getTypeCasts().isEmpty()
-            && (read.getVariable() instanceof CtLocalVariableReference<?> || read.getVariable() instanceof CtParameterReference<?>);
-    }
-
     private static boolean isStableTerm(CtExpression<?> expression) {
-        if (isLocalOrParameterRead(expression)) {
+        if (VariableUtil.isLocalOrParameterRead(expression)) {
             return true;
         }
         if (expression instanceof CtFieldRead<?> read) {
             return read.getVariable().getSimpleName().equals("length")
-                && isLocalOrParameterRead(read.getTarget())
+                && VariableUtil.isLocalOrParameterRead(read.getTarget())
                 && read.getTarget().getType() != null
                 && read.getTarget().getType().isArray();
         }
         return expression instanceof CtInvocation<?> invocation
-            && isLocalOrParameterRead(invocation.getTarget())
+            && VariableUtil.isLocalOrParameterRead(invocation.getTarget())
             && invocation.getTarget().getType() != null
             && TypeUtil.isTypeEqualTo(invocation.getTarget().getType(), String.class)
             && MethodUtil.isSignatureEqualTo(invocation.getExecutable(), int.class, "length");
@@ -181,7 +173,7 @@ public class UseArrayCopy extends IntegratedCheck {
             AdditiveTerms difference = new AdditiveTerms();
             if (!(destination.getTarget() instanceof CtVariableRead<?> destinationArray)
                 || !(source.getTarget() instanceof CtVariableRead<?> sourceArray)
-                || !isLocalOrParameterRead(destinationArray) || !isLocalOrParameterRead(sourceArray)
+                || !VariableUtil.isLocalOrParameterRead(destinationArray) || !VariableUtil.isLocalOrParameterRead(sourceArray)
                 || !difference.add(range.end(), true) || !difference.add(range.start(), false)
                 || difference.terms.stream().anyMatch(term -> isLoopIndex(term.expression(), range))) {
                 return;
