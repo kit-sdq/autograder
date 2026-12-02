@@ -199,13 +199,12 @@ public final class Linter implements AbstractLinter {
                 .toList();
         }
 
-        // filter out problems in excluded classes
-        var excludedClasses = checkConfiguration.excludedClasses();
-        if (excludedClasses != null && !excludedClasses.isEmpty()) {
+        var excludedPatterns = checkConfiguration.excludedPatterns();
+        if (!excludedPatterns.isEmpty()) {
             unreducedProblems = unreducedProblems.stream()
-                    .filter(problem -> !checkConfiguration.excludedClasses()
-                            .contains(problem.getPosition().file().getName().replace(".java", "")))
-                    .toList();
+                .filter(problem -> !DeclarationExclusions.matches(problem,
+                    excludedPatterns.getOrDefault(problem.getProblemType(), List.of())))
+                .toList();
         }
 
         return this.mergeProblems(unreducedProblems);

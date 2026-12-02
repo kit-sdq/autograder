@@ -209,11 +209,7 @@ public class Application implements Callable<Integer> {
         // Create the check configuration
         CheckConfiguration checkConfiguration;
         try {
-            if (passConfig) {
-                checkConfiguration = CheckConfiguration.fromConfigString(checkConfig);
-            } else {
-                checkConfiguration = CheckConfiguration.fromConfigFile(Path.of(checkConfig));
-            }
+            checkConfiguration = CheckConfigurationYaml.parse(passConfig ? checkConfig : Files.readString(Path.of(checkConfig)));
         } catch (IOException | LinterConfigurationException e) {
             e.printStackTrace();
             return IO_EXIT_CODE;
