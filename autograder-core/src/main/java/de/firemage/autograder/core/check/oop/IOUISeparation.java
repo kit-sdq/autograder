@@ -10,6 +10,7 @@ import de.firemage.autograder.core.integrated.ElementUtil;
 import de.firemage.autograder.core.integrated.MethodUtil;
 import de.firemage.autograder.core.integrated.TypeUtil;
 import spoon.reflect.CtModel;
+import spoon.reflect.code.CtAbstractInvocation;
 import spoon.reflect.code.CtFieldRead;
 import spoon.reflect.code.CtInvocation;
 import spoon.reflect.code.CtTypeAccess;
@@ -17,6 +18,7 @@ import spoon.reflect.code.CtVariableRead;
 import spoon.reflect.declaration.CtElement;
 import spoon.reflect.declaration.CtPackage;
 import spoon.reflect.declaration.CtType;
+import spoon.reflect.reference.CtTypeReference;
 import spoon.reflect.visitor.filter.CompositeFilter;
 import spoon.reflect.visitor.filter.FilteringOperator;
 import spoon.reflect.visitor.filter.TypeFilter;
@@ -52,6 +54,22 @@ public class IOUISeparation extends IntegratedCheck {
         return ctInvocation.getTarget() instanceof CtVariableRead<?> ctVariableRead
             && ctVariableRead.getVariable() != null // just to be sure
             && TypeUtil.isTypeEqualTo(ctVariableRead.getVariable().getType(), java.util.Scanner.class);
+    }
+
+    private static boolean isIOInvocation(CtAbstractInvocation<?> invocation) {
+        CtTypeReference<?> declaringType = invocation.getExecutable().getDeclaringType();
+        return declaringType != null && TypeUtil.isTypeEqualTo(declaringType, IO.class);
+    }
+
+    private boolean isInput(CtInvocation<?> invocation) {
+        return this.hasAccessedScanner(invocation)
+            || (invocation.getExecutable().getSimpleName().equals("readln") && isIOInvocation(invocation));
+    }
+
+    private boolean isOutput(CtInvocation<?> invocation) {
+        String methodName = invocation.getExecutable().getSimpleName();
+        return this.hasAccessedSystem(invocation)
+            || ((methodName.equals("print") || methodName.equals("println")) && isIOInvocation(invocation));
     }
 
     private static boolean isAllowedLocation(boolean requireSameClass, List<? extends CtElement> uses) {
@@ -139,51 +157,51 @@ public class IOUISeparation extends IntegratedCheck {
             }
         }
 
-        List<CtInvocation> scannerUses = ctModel.filterChildren(new CompositeFilter<>(
+        List<CtInvocation> inputUses = ctModel.filterChildren(new CompositeFilter<>(
                 FilteringOperator.INTERSECTION,
                 new TypeFilter<>(CtType.class),
                 this::notInMainClass
             )).filterChildren(new CompositeFilter<>(
                 FilteringOperator.INTERSECTION,
                 new TypeFilter<>(CtInvocation.class),
-                this::hasAccessedScanner
+                this::isInput
             ))
             .list(CtInvocation.class);
 
-        List<CtInvocation> printUses = ctModel.filterChildren(new CompositeFilter<>(
+        List<CtInvocation> outputUses = ctModel.filterChildren(new CompositeFilter<>(
                 FilteringOperator.INTERSECTION,
                 new TypeFilter<>(CtType.class),
                 this::notInMainClass
             )).filterChildren(new CompositeFilter<>(
                 FilteringOperator.INTERSECTION,
                 new TypeFilter<>(CtInvocation.class),
-                this::hasAccessedSystem
+                this::isOutput
             ))
             .list(CtInvocation.class);
 
 
-        if (!isAllowedLocation(requireSameClass, scannerUses)) {
+        if (!isAllowedLocation(requireSameClass, inputUses)) {
             this.addLocalProblem(
-                findViolation(scannerUses, requireSameClass),
+                findViolation(inputUses, requireSameClass),
                 new LocalizedMessage(
                     "ui-input-separation",
                     Map.of(
                         "first",
-                        CoreUtil.formatSourcePosition(scannerUses.get(0).getPosition())
+                        CoreUtil.formatSourcePosition(inputUses.get(0).getPosition())
                     )
                 ),
                 ProblemType.UI_INPUT_SEPARATION
             );
         }
 
-        if (!isAllowedLocation(requireSameClass, printUses)) {
+        if (!isAllowedLocation(requireSameClass, outputUses)) {
             this.addLocalProblem(
-                findViolation(printUses, requireSameClass),
+                findViolation(outputUses, requireSameClass),
                 new LocalizedMessage(
                     "ui-output-separation",
                     Map.of(
                         "first",
-                        CoreUtil.formatSourcePosition(printUses.get(0).getPosition())
+                        CoreUtil.formatSourcePosition(outputUses.get(0).getPosition())
                     )
                 ),
                 ProblemType.UI_OUTPUT_SEPARATION
