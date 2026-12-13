@@ -10,6 +10,7 @@ import de.firemage.autograder.core.file.SourceInfo;
 import de.firemage.autograder.core.file.StringSourceInfo;
 import de.firemage.autograder.core.file.TempLocation;
 import de.firemage.autograder.core.file.UploadedFile;
+import de.firemage.autograder.core.integrated.ElementUtil;
 import de.firemage.autograder.core.integrated.IntegratedInCodeProblem;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -21,18 +22,25 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import spoon.reflect.code.CtComment;
 import spoon.reflect.declaration.CtClass;
+import spoon.reflect.declaration.CtConstructor;
 import spoon.reflect.declaration.CtElement;
+import spoon.reflect.declaration.CtField;
 import spoon.reflect.declaration.CtMethod;
 import spoon.reflect.declaration.CtNamedElement;
 import spoon.reflect.declaration.CtRecord;
+import spoon.reflect.declaration.CtRecordComponent;
 import spoon.reflect.declaration.CtType;
+import spoon.reflect.declaration.CtTypeParameter;
 import spoon.reflect.visitor.filter.TypeFilter;
 
 import java.io.IOException;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -438,6 +446,138 @@ class TestDeclarationExclusions {
             """)
         void keeps(String selector, String target) {
             assertFalse(this.isExcluded(selector, target), () -> "%s should not exclude %s".formatted(selector, target));
+        }
+
+        @ParameterizedTest(name = "a problem on {0} is excluded by {1}")
+        @CsvSource(delimiter = '|', textBlock = """
+            # Declarations select themselves, without package
+            type arbitrary.Post                 | Post
+            type other.Post                     | Post
+            field title                         | Post#title
+            field title of other.Post           | Post#title
+            enum constant GREEN                 | Color#GREEN
+            record component Point.x            | Point#x
+            constructor Post()                  | Post#Post()
+            constructor Post(String)            | Post#Post(String)
+            method value()                      | Post#value()
+            method value(int)                   | Post#value(int)
+            accessor y()                        | Point#y()
+            annotation method value             | Marker#value()
+
+            # Nested types are written with their outer type
+            type arbitrary.Outer$Inner          | Outer.Inner
+            statement in Inner.foo()            | Outer.Inner#foo()
+
+            # Everything else selects the closest declaration that can be named
+            parameter of Post(String)           | Post#Post(String)
+            parameter type of Post(String)      | Post#Post(String)
+            statement in constructor Post(int)  | Post#Post(int)
+            statement in method read()          | Post#read()
+            statement in static initializer     | Post
+            statement in lambda of field handler | Post#handler
+            statement in local class            | Outer#withLocalClasses()
+            statement in anonymous class        | Outer#withLocalClasses()
+            statement in lambda                 | Outer#withLocalClasses()
+            statement in body of RED            | Color#RED
+            statement in compact constructor    | Point#Point(int,int)
+            statement in default method area()  | Shape#area()
+            type parameter T of Box             | Box
+
+            # Parameter types are written as declared, without type arguments
+            method put(U)                       | Box#put(U)
+            method bound(T)                     | Box#bound(T)
+            method intersection(V)              | Box#intersection(V)
+            method list(List<String>)           | Box#list(List)
+            method array(String[])              | Box#array(String[])
+            method varargs(String...)           | Box#varargs(String[])
+            method matrix(int[][])              | Box#matrix(int[][])
+            method genericArray(U[])            | Box#genericArray(U[])
+            method nested(Outer.Inner)          | Box#nested(Outer.Inner)
+            """)
+        void derivesSelector(String target, String expected) {
+            var selector = this.problemOn(target).getDeclarationSelector();
+
+            assertEquals(Optional.of(expected), selector.map(DeclarationSelector::toString));
+        }
+
+        /**
+         * For every element a problem can be reported on, the derived selector must
+         * <ul>
+         *     <li>exist if the element is inside a type,</li>
+         *     <li>survive a round trip through its string form,</li>
+         *     <li>exclude the problem,</li>
+         *     <li>and exclude no declaration except the selected one and those nested in it.</li>
+         * </ul>
+         */
+        @Test
+        void derivedSelectorsExcludeExactlyTheirDeclaration() {
+            List<CtElement> declarations = new ArrayList<>();
+            Set<DeclarationSelector> selectors = new LinkedHashSet<>();
+
+            for (CtElement element : this.file.getModel().getModel().getElements(new TypeFilter<>(CtElement.class))) {
+                IntegratedInCodeProblem problem;
+                try {
+                    problem = this.problemOn(element);
+                } catch (RuntimeException e) {
+                    // not every element has a position a problem could be reported on, those are irrelevant
+                    continue;
+                }
+
+                if (isDeclaration(element)) {
+                    declarations.add(element);
+                }
+
+                var selector = problem.getDeclarationSelector();
+                if (selfAndParents(element).stream().noneMatch(Matching::isDeclaration)) {
+                    assertEquals(Optional.empty(), selector, () -> "for " + element);
+                    continue;
+                }
+
+                assertTrue(selector.isPresent(), () -> "No selector for " + element);
+                assertEquals(selector.get(), DeclarationSelector.parse(selector.get().toString()));
+                assertTrue(DeclarationExclusions.matches(problem, List.of(selector.get())),
+                    () -> "%s does not exclude %s".formatted(selector.get(), element));
+                selectors.add(selector.get());
+            }
+
+            for (DeclarationSelector selector : selectors) {
+                for (CtElement declaration : declarations) {
+                    boolean excluded = DeclarationExclusions.matches(this.problemOn(declaration), List.of(selector));
+                    boolean selected = selfAndParents(declaration).stream()
+                        .anyMatch(element -> DeclarationSelectors.forElement(element).equals(Optional.of(selector)));
+
+                    if (excluded && !selected && isMethodWithSameName(declaration, selector)) {
+                        // `Type#name` selects fields and methods named `name`, this is intended
+                        continue;
+                    }
+
+                    assertEquals(selected, excluded, () -> "%s %s %s".formatted(
+                        selector, excluded ? "should not exclude" : "should exclude", declaration
+                    ));
+                }
+            }
+        }
+
+        private static boolean isDeclaration(CtElement element) {
+            return element instanceof CtType<?> && !(element instanceof CtTypeParameter)
+                || element instanceof CtField<?>
+                || element instanceof CtMethod<?>
+                || element instanceof CtConstructor<?>
+                || element instanceof CtRecordComponent;
+        }
+
+        private static boolean isMethodWithSameName(CtElement declaration, DeclarationSelector selector) {
+            return selector.member() != null && selector.parameters() == null
+                && selfAndParents(declaration).stream()
+                .anyMatch(element -> element instanceof CtMethod<?> method
+                    && method.getSimpleName().equals(selector.member()));
+        }
+
+        private static List<CtElement> selfAndParents(CtElement element) {
+            List<CtElement> result = new ArrayList<>();
+            result.add(element);
+            ElementUtil.parents(element).forEach(result::add);
+            return result;
         }
 
         @Test
