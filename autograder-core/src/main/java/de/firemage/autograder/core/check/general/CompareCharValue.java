@@ -8,29 +8,17 @@ import de.firemage.autograder.core.integrated.IntegratedCheck;
 import de.firemage.autograder.core.integrated.StaticAnalysis;
 import de.firemage.autograder.core.integrated.TypeUtil;
 import spoon.processing.AbstractProcessor;
-import spoon.reflect.code.BinaryOperatorKind;
 import spoon.reflect.code.CtBinaryOperator;
 import spoon.reflect.code.CtExpression;
 import spoon.reflect.code.CtLiteral;
 
-import java.util.EnumSet;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
 
 @ExecutableCheck(reportedProblems = {ProblemType.COMPARE_CHAR_VALUE})
 public class CompareCharValue extends IntegratedCheck {
     private static final int MIN_ASCII_VALUE = 1;
     private static final int MAX_ASCII_VALUE = 127;
-
-    private static final Set<BinaryOperatorKind> COMPARISON_OPERATORS = EnumSet.of(
-        BinaryOperatorKind.EQ,
-        BinaryOperatorKind.NE,
-        BinaryOperatorKind.GE,
-        BinaryOperatorKind.GT,
-        BinaryOperatorKind.LE,
-        BinaryOperatorKind.LT
-    );
 
     private static Optional<Integer> getComparedIntegerValue(CtExpression<?> left, CtExpression<?> right) {
         if (!TypeUtil.isTypeEqualTo(left.getType(), char.class)
@@ -52,7 +40,7 @@ public class CompareCharValue extends IntegratedCheck {
             public void process(CtBinaryOperator<?> ctBinaryOperator) {
                 if (ctBinaryOperator.isImplicit()
                     || !ctBinaryOperator.getPosition().isValidPosition()
-                    || !COMPARISON_OPERATORS.contains(ctBinaryOperator.getKind())) {
+                    || !ExpressionUtil.isComparison(ctBinaryOperator.getKind())) {
                     return;
                 }
 

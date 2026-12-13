@@ -269,6 +269,7 @@ avoid-static-blocks = Statische Blöcke sollten vermieden werden, da sie keine o
 default-package = Das default-Paket sollte nicht verwendet werden. Die folgenden Klassen sind im default-Paket: {$positions}
 too-few-packages = Das Projekt hat mehr als {$max} Klassen, aber nur ein Paket. Verwende mehrere Pakete um die
                    Klassen sinvoll zu gruppieren.
+duplicate-if-block = Die if-Blöcke haben denselben Inhalt. Die Bedingungen können zu '{$suggestion}' zusammengefasst werden.
 
 # Unnecessary
 

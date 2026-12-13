@@ -60,6 +60,37 @@ class TestChainedIfCheck extends AbstractCheckTest {
     }
 
     @Test
+    void testNestedIfsBooleanOperatorLimit() throws LinterException, IOException {
+        ProblemIterator problems = this.checkIterator(StringSourceInfo.fromSourceString(
+            "Test",
+            """
+                public class Test {
+                    void atLimit(boolean a, boolean b, boolean c, boolean d) {
+                        if (a && b) {
+                            if (c || d) {
+                                System.out.println("A");
+                            }
+                        }
+                    }
+
+                    void aboveLimit(boolean a, boolean b, boolean c, boolean d, boolean e) {
+                        if (a && b) {
+                            if (c || d || e) {
+                                System.out.println("A");
+                            }
+                        }
+                    }
+
+                    public static void main(String[] args) {}
+                }
+                """
+        ), PROBLEM_TYPES);
+
+        assertEqualsNested(problems.next(), "a && b && (c || d)");
+        problems.assertExhausted();
+    }
+
+    @Test
     void testNestedIfsWithOuterElse() throws LinterException, IOException {
         ProblemIterator problems = this.checkIterator(StringSourceInfo.fromSourceString(
             "Test",

@@ -3,11 +3,14 @@ package de.firemage.autograder.core.check.complexity;
 import de.firemage.autograder.core.LocalizedMessage;
 import de.firemage.autograder.core.ProblemType;
 import de.firemage.autograder.core.check.ExecutableCheck;
+import de.firemage.autograder.core.check.structure.DuplicateIfBlock;
+import de.firemage.autograder.core.integrated.ExpressionUtil;
 import de.firemage.autograder.core.integrated.FactoryUtil;
 import de.firemage.autograder.core.integrated.IntegratedCheck;
 import de.firemage.autograder.core.integrated.StatementUtil;
 import de.firemage.autograder.core.integrated.StaticAnalysis;
 import spoon.processing.AbstractProcessor;
+import spoon.reflect.code.BinaryOperatorKind;
 import spoon.reflect.code.CtBlock;
 import spoon.reflect.code.CtExpression;
 import spoon.reflect.code.CtIf;
@@ -70,20 +73,20 @@ public class ChainedIfCheck extends IntegratedCheck {
                     // and like described above, there must not be an else branch in the parent if
                     && ctIf.getElseStatement() == null
                 ) {
-                    addLocalProblem(
+                    CtExpression<Boolean> mergedCondition = FactoryUtil.createBinaryOperator(
                         ctIf.getCondition(),
-                        new LocalizedMessage(
-                            "merge-nested-if",
-                            Map.of(
-                                "suggestion", FactoryUtil.createBinaryOperator(
-                                    ctIf.getCondition(),
-                                    nestedIf.getCondition(),
-                                    spoon.reflect.code.BinaryOperatorKind.AND
-                                )
-                            )
-                        ),
-                        ProblemType.MERGE_NESTED_IF
+                        nestedIf.getCondition(),
+                        BinaryOperatorKind.AND
                     );
+
+                    // a merged condition that is too complex is not easier to read than the nested ifs
+                    if (ExpressionUtil.countBooleanOperators(mergedCondition) <= DuplicateIfBlock.MAX_BOOLEAN_OPERATORS) {
+                        addLocalProblem(
+                            ctIf.getCondition(),
+                            new LocalizedMessage("merge-nested-if", Map.of("suggestion", mergedCondition)),
+                            ProblemType.MERGE_NESTED_IF
+                        );
+                    }
                 }
 
                 // Now check if the else branch has a nested if, which could be merged with the parent if:

@@ -276,6 +276,7 @@ default-package = The default-package should not be used. The following classes 
                   default-package: {$positions}
 too-few-packages = The project has more than {$max} classes, but only one package is used.
                    Use multiple packages to structure the code.
+duplicate-if-block = The if blocks have the same body. Their conditions can be combined into '{$suggestion}'.
 
 # Unnecessary
 empty-block = Empty blocks should be removed or have a comment explaining why they are empty.
