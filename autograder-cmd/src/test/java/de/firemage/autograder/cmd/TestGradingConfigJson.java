@@ -140,6 +140,232 @@ class TestGradingConfigJson {
         assertThrows(IOException.class, () -> GradingConfigJson.parse(config));
     }
 
+    // The untouched parts contain things a JSON serializer would change: escapes, number formats, compact arrays.
+    private static final String BEFORE_UPDATE = """
+        {
+            "shortName": "example",
+            "ratingGroups": [{"shortName": "style", "displayName": "Stil \\u00fcber – ä", "negativeLimit": -2.50}],
+            "mistakeTypes": [
+                {
+                    "shortName": "unused",
+                    "autograderProblemTypes": [
+                        "UNUSED_CODE_ELEMENT",
+                        "USE_DIFFERENT_VISIBILITY"
+                    ],
+                    "autograderExcludedPatterns": {
+                        "UNUSED_CODE_ELEMENT": [
+                            "User#keepUnused()"
+                        ]
+                    },
+                    "appliesTo": "style"
+                },
+                {
+                    "shortName": "constants",
+                    "autograderProblemTypes": ["FIELD_SHOULD_BE_CONSTANT"]
+                },
+                {
+                    "shortName": "manual",
+                    "appliesTo": "style"
+                }
+            ]
+        }
+        """;
+
+    private static final Map<String, List<String>> UPDATED_SELECTORS = Map.of(
+        "UNUSED_CODE_ELEMENT", List.of("User#foo(int)"),
+        "USE_DIFFERENT_VISIBILITY", List.of("User", "Post#text"),
+        "FIELD_SHOULD_BE_CONSTANT", List.of("Post#MAX"),
+        // not used by any mistake type
+        "EMPTY_BLOCK", List.of("Unrelated")
+    );
+
+    private static final String AFTER_UPDATE = """
+        {
+            "shortName": "example",
+            "ratingGroups": [{"shortName": "style", "displayName": "Stil \\u00fcber – ä", "negativeLimit": -2.50}],
+            "mistakeTypes": [
+                {
+                    "shortName": "unused",
+                    "autograderProblemTypes": [
+                        "UNUSED_CODE_ELEMENT",
+                        "USE_DIFFERENT_VISIBILITY"
+                    ],
+                    "autograderExcludedPatterns": {
+                        "UNUSED_CODE_ELEMENT": [
+                            "User#foo(int)"
+                        ],
+                        "USE_DIFFERENT_VISIBILITY": [
+                            "User",
+                            "Post#text"
+                        ]
+                    },
+                    "appliesTo": "style"
+                },
+                {
+                    "shortName": "constants",
+                    "autograderProblemTypes": ["FIELD_SHOULD_BE_CONSTANT"],
+                    "autograderExcludedPatterns": {
+                        "FIELD_SHOULD_BE_CONSTANT": [
+                            "Post#MAX"
+                        ]
+                    }
+                },
+                {
+                    "shortName": "manual",
+                    "appliesTo": "style"
+                }
+            ]
+        }
+        """;
+
+    @Test
+    void keepsConfigIdenticalIfExclusionsDoNotChange() throws IOException {
+        assertEquals(BEFORE_UPDATE, GradingConfigJson.updateExclusions(
+            BEFORE_UPDATE, Map.of("UNUSED_CODE_ELEMENT", List.of("User#keepUnused()"))
+        ));
+        assertEquals(CONFIG, GradingConfigJson.updateExclusions(
+            CONFIG, Map.of("UNUSED_CODE_ELEMENT", List.of("User#keepUnused()", "Post"))
+        ));
+    }
+
+    @Test
+    void replacesAndInsertsExclusions() throws IOException, LinterConfigurationException {
+        String updated = GradingConfigJson.updateExclusions(BEFORE_UPDATE, UPDATED_SELECTORS);
+
+        assertEquals(AFTER_UPDATE, updated);
+        assertEquals(Map.of(
+            ProblemType.UNUSED_CODE_ELEMENT, List.of(DeclarationSelector.parse("User#foo(int)")),
+            ProblemType.USE_DIFFERENT_VISIBILITY, List.of(DeclarationSelector.parse("User"), DeclarationSelector.parse("Post#text")),
+            ProblemType.FIELD_SHOULD_BE_CONSTANT, List.of(DeclarationSelector.parse("Post#MAX"))
+        ), GradingConfigJson.parse(updated).excludedPatterns());
+    }
+
+    @Test
+    void keepsLineSeparatorAndIndentation() throws IOException {
+        String before = BEFORE_UPDATE.replace("    ", "\t").replace("\n", "\r\n");
+        String after = AFTER_UPDATE.replace("    ", "\t").replace("\n", "\r\n");
+
+        assertEquals(after, GradingConfigJson.updateExclusions(before, UPDATED_SELECTORS));
+    }
+
+    @Test
+    void emptiesExistingExclusions() throws IOException {
+        assertEquals(
+            BEFORE_UPDATE.replaceFirst("(?s)\"autograderExcludedPatterns\": \\{.*?\n            }", "\"autograderExcludedPatterns\": {}"),
+            GradingConfigJson.updateExclusions(BEFORE_UPDATE, Map.of())
+        );
+    }
+
+    @Test
+    void updatesEveryMistakeTypeOfAProblemType() throws IOException, LinterConfigurationException {
+        String updated = GradingConfigJson.updateExclusions(mistakeTypes("""
+            {"shortName": "a", "autograderProblemTypes": ["UNUSED_CODE_ELEMENT"]},
+            {"shortName": "b", "autograderProblemTypes": ["UNUSED_CODE_ELEMENT"]}
+            """), Map.of("UNUSED_CODE_ELEMENT", List.of("User")));
+
+        assertEquals(2, updated.split("autograderExcludedPatterns", -1).length - 1, updated);
+        assertEquals(
+            Map.of(ProblemType.UNUSED_CODE_ELEMENT, List.of(DeclarationSelector.parse("User"))),
+            GradingConfigJson.parse(updated).excludedPatterns()
+        );
+    }
+
+    private static final String CANONICAL = """
+        {
+            "shortName": "example",
+            "allowedExercises": [1, 22],
+            "ratingGroups": [
+                {
+                    "shortName": "style",
+                    "displayName": "Stil über – ä",
+                    "negativeLimit": -2.50,
+                    "positiveLimit": 0,
+                    "additionalDisplayNames": {}
+                }
+            ],
+            "mistakeTypes": [
+                {
+                    "shortName": "unused",
+                    "penaltyRule": {
+                        "shortName": "thresholdPenalty",
+                        "threshold": 1.0,
+                        "penalty": 2
+                    },
+                    "autograderProblemTypes": [
+                        "UNUSED_CODE_ELEMENT"
+                    ],
+                    "autograderExcludedPatterns": {
+                        "UNUSED_CODE_ELEMENT": [
+                            "User#keepUnused()"
+                        ]
+                    }
+                },
+                {
+                    "shortName": "manual",
+                    "autograderProblemTypes": []
+                }
+            ]
+        }""";
+
+    @Test
+    void keepsCanonicalConfig() throws IOException {
+        assertEquals(CANONICAL, GradingConfigJson.format(CANONICAL));
+        assertEquals(CANONICAL.replace("\n", "\r\n"), GradingConfigJson.format(CANONICAL.replace("\n", "\r\n")));
+    }
+
+    @Test
+    void formatsConfig() throws IOException {
+        String expected = """
+            {
+                "shortName": "example",
+                "ratingGroups": [
+                    {
+                        "shortName": "style",
+                        "displayName": "Stil über – ä",
+                        "negativeLimit": -2.50
+                    }
+                ],
+                "mistakeTypes": [
+                    {
+                        "shortName": "unused",
+                        "autograderProblemTypes": [
+                            "UNUSED_CODE_ELEMENT",
+                            "USE_DIFFERENT_VISIBILITY"
+                        ],
+                        "autograderExcludedPatterns": {
+                            "UNUSED_CODE_ELEMENT": [
+                                "User#keepUnused()"
+                            ]
+                        },
+                        "appliesTo": "style"
+                    },
+                    {
+                        "shortName": "constants",
+                        "autograderProblemTypes": [
+                            "FIELD_SHOULD_BE_CONSTANT"
+                        ]
+                    },
+                    {
+                        "shortName": "manual",
+                        "appliesTo": "style"
+                    }
+                ]
+            }""";
+
+        assertEquals(expected, GradingConfigJson.format(BEFORE_UPDATE));
+        assertEquals(
+            expected.replace("\n", "\r\n"),
+            GradingConfigJson.format(BEFORE_UPDATE.replace("    ", "\t").replace("\n", "\r\n"))
+        );
+    }
+
+    @Test
+    void updatingKeepsConfigCanonical() throws IOException {
+        String updated = GradingConfigJson.updateExclusions(CANONICAL, UPDATED_SELECTORS);
+
+        assertEquals(GradingConfigJson.format(updated), updated);
+    }
+
     private static String exclusions(String selectors) {
         return mistakeTypes("""
             {"shortName": "a", "autograderProblemTypes": ["UNUSED_CODE_ELEMENT"],
