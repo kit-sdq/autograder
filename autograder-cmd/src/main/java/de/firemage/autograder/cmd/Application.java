@@ -49,7 +49,7 @@ public class Application implements Callable<Integer> {
     private static final int IO_EXIT_CODE = 3;
     private static final int MISC_EXIT_CODE = 10;
 
-    @Parameters(index = "0", description = "The check configuration.")
+    @Parameters(index = "0", description = "The check configuration: a YAML configuration or an artemis4j grading config (JSON).")
     private String checkConfig;
 
     @Parameters(index = "1", description = "The root folder which contains the files to check.")
@@ -211,7 +211,10 @@ public class Application implements Callable<Integer> {
         // Create the check configuration
         CheckConfiguration checkConfiguration;
         try {
-            checkConfiguration = CheckConfigurationYaml.parse(passConfig ? checkConfig : Files.readString(Path.of(checkConfig)));
+            String source = passConfig ? checkConfig : Files.readString(Path.of(checkConfig));
+            checkConfiguration = source.stripLeading().startsWith("{")
+                ? GradingConfigJson.parse(source)
+                : CheckConfigurationYaml.parse(source);
         } catch (IOException | LinterConfigurationException e) {
             e.printStackTrace();
             return IO_EXIT_CODE;

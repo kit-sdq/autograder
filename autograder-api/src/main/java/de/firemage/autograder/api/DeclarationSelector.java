@@ -15,7 +15,7 @@ import java.util.regex.Pattern;
  *     and every method named {@code member}, regardless of its parameters</li>
  *     <li>{@code Type#Type} selects every constructor of {@code Type}</li>
  *     <li>{@code Type#member(Parameter,...)} selects only the method or constructor with exactly these
- *     parameter types; {@code Type#member()} selects the one without parameters</li>
+ *     parameter types. {@code Type#member()} selects the one without parameters.</li>
  * </ul>
  *
  * <p>A type name without a dot is compared to the simple name, so {@code User} matches a type named

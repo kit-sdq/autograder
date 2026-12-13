@@ -42,7 +42,7 @@ final class CheckConfigurationYaml {
         return new CheckConfiguration(problems, exclusions);
     }
 
-    private static List<DeclarationSelector> parseSelectors(ProblemType type, List<String> selectors)
+    static List<DeclarationSelector> parseSelectors(ProblemType type, List<String> selectors)
         throws LinterConfigurationException {
         try {
             return selectors.stream().map(DeclarationSelector::parse).toList();
