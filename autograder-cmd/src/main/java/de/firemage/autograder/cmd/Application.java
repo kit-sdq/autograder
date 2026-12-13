@@ -36,10 +36,16 @@ import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.Callable;
 import java.util.function.Consumer;
 
@@ -49,7 +55,7 @@ public class Application implements Callable<Integer> {
     private static final int IO_EXIT_CODE = 3;
     private static final int MISC_EXIT_CODE = 10;
 
-    @Parameters(index = "0", description = "The check configuration.")
+    @Parameters(index = "0", description = "The check configuration: a YAML configuration or an artemis4j grading config (JSON).")
     private String checkConfig;
 
     @Parameters(index = "1", description = "The root folder which contains the files to check.")
@@ -61,11 +67,6 @@ public class Application implements Callable<Integer> {
     @Option(names = {
             "--output-json"}, description = "Output the found problems in JSON format instead of more readable plain text")
     private boolean outputJson;
-
-    // TODO: remove this
-    @Option(names = {
-            "--static-only"}, description = "Only kept here so the grading tool keeps working, does nothing.")
-    private boolean staticOnly;
 
     @Option(names = {
             "--pass-config"}, description = "Interpret the first parameter not as the path to a config file, but as the contents of the config file")
@@ -79,6 +80,12 @@ public class Application implements Callable<Integer> {
 
     @Option(names = {"--debug"}, description = "Enables debug mode, note that this slows down execution", defaultValue = "false")
     private boolean isInDebugMode;
+
+    @Option(names = {"--update-exclusions"}, description = "Replace the excluded patterns in the grading config (JSON) with all problems found in the checked code")
+    private boolean updateExclusions;
+
+    @Option(names = {"--format-config"}, description = "Format the grading config (JSON) in place, keeping its line separators")
+    private boolean formatConfig;
 
     @Spec
     private CommandSpec spec;
@@ -125,6 +132,11 @@ public class Application implements Callable<Integer> {
             CheckConfiguration checkConfiguration,
             Consumer<Translatable> statusConsumer
     ) throws LinterException, IOException {
+        if (updateExclusions) {
+            this.updateExclusions(linter, checkConfiguration, statusConsumer);
+            return;
+        }
+
         if (outputJson) {
             var problems = this.runChecks(linter, checkConfiguration, statusConsumer);
             System.out.println(">> Problems <<");
@@ -179,6 +191,32 @@ public class Application implements Callable<Integer> {
         CmdUtil.endSection();
     }
 
+    private void updateExclusions(
+        AbstractLinter linter, CheckConfiguration checkConfiguration, Consumer<Translatable> statusConsumer
+    ) throws LinterException, IOException {
+        List<AbstractProblem> problems = new ArrayList<>(this.runChecks(linter, checkConfiguration, statusConsumer));
+        // the selectors are written in the order of the code
+        problems.sort(Comparator.comparing((AbstractProblem problem) -> problem.getPosition().path().toString())
+            .thenComparingInt(problem -> problem.getPosition().startLine())
+            .thenComparingInt(problem -> problem.getPosition().startColumn()));
+
+        Map<String, Set<String>> selectors = new HashMap<>();
+        for (AbstractProblem problem : problems) {
+            var selector = problem.getDeclarationSelector();
+            if (selector.isPresent()) {
+                selectors.computeIfAbsent(problem.getType(), type -> new LinkedHashSet<>()).add(selector.get().toString());
+            } else {
+                CmdUtil.printlnErr("Can not be excluded: " + this.formatProblem(problem, linter));
+            }
+        }
+
+        Path config = Path.of(this.checkConfig);
+        Files.writeString(config, GradingConfigJson.updateExclusions(Files.readString(config), selectors));
+        CmdUtil.println("Wrote %d excluded pattern(s) to %s".formatted(
+            selectors.values().stream().mapToInt(Set::size).sum(), config
+        ));
+    }
+
     private List<? extends AbstractProblem> runChecks(
         AbstractLinter linter, CheckConfiguration checkConfiguration, Consumer<Translatable> statusConsumer
     ) throws LinterException, IOException {
@@ -215,17 +253,36 @@ public class Application implements Callable<Integer> {
 
         // Create the check configuration
         CheckConfiguration checkConfiguration;
+        boolean isGradingConfig;
         try {
-            checkConfiguration = CheckConfigurationYaml.parse(passConfig ? checkConfig : Files.readString(Path.of(checkConfig)));
+            String source = passConfig ? checkConfig : Files.readString(Path.of(checkConfig));
+            isGradingConfig = source.stripLeading().startsWith("{");
+            checkConfiguration = isGradingConfig
+                ? GradingConfigJson.parse(source)
+                : CheckConfigurationYaml.parse(source);
+
+            if ((this.updateExclusions || this.formatConfig) && (this.passConfig || !isGradingConfig)) {
+                throw new ParameterException(this.spec.commandLine(),
+                    "--update-exclusions and --format-config require the path to a grading config (JSON)");
+            }
+
+            if (this.formatConfig) {
+                Files.writeString(Path.of(this.checkConfig), GradingConfigJson.format(source));
+            }
         } catch (IOException | LinterConfigurationException e) {
             e.printStackTrace();
             return IO_EXIT_CODE;
         }
 
+        if (this.updateExclusions) {
+            // the exclusions are replaced, so every problem has to be reported
+            checkConfiguration = new CheckConfiguration(checkConfiguration.problemsToReport(), Map.of());
+        }
+
         AbstractLinter linter = AutograderLoader.instantiateLinter(AbstractLinter.builder(Locale.GERMANY)
                 .threads(0)
                 .tempLocation(this.tempLocation)
-                .maxProblemsPerCheck(this.maxProblemsPerCheck));
+                .maxProblemsPerCheck(this.updateExclusions ? -1 : this.maxProblemsPerCheck));
 
         Consumer<Translatable> statusConsumer = status ->
                 System.out.println(linter.translateMessage(status));
@@ -277,9 +334,11 @@ public class Application implements Callable<Integer> {
     }
 
     private String formatProblem(AbstractProblem problem, AbstractLinter linter) {
-        return String.format("%s %s (Source: %s)",
+        // The problem type is the key under `excludedPatterns` in the check configuration
+        return String.format("%s %s (Source: %s, Type: %s)",
                 problem.getDisplayLocation(),
                 linter.translateMessage(problem.getExplanation()),
-                linter.translateMessage(problem.getLinterName()));
+                linter.translateMessage(problem.getLinterName()),
+                problem.getType());
     }
 }

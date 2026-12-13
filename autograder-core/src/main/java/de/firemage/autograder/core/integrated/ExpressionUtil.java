@@ -73,6 +73,19 @@ public final class ExpressionUtil {
         return ctTypeReference != null && TypeUtil.isTypeEqualTo(ctTypeReference, boolean.class, Boolean.class);
     }
 
+    /**
+     * Whether the operator compares its operands, like {@code ==} or {@code <}.
+     *
+     * @param kind the operator
+     * @return true if it is {@code ==}, {@code !=}, {@code <}, {@code <=}, {@code >} or {@code >=}
+     */
+    public static boolean isComparison(BinaryOperatorKind kind) {
+        return switch (kind) {
+            case EQ, NE, LT, LE, GT, GE -> true;
+            default -> false;
+        };
+    }
+
     public static long countBooleanOperators(CtExpression<?> expression) {
         return expression.getElements(new TypeFilter<>(CtBinaryOperator.class)).stream()
             .filter(operator -> switch (operator.getKind()) {

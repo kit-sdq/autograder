@@ -9,10 +9,14 @@ import de.firemage.autograder.core.integrated.FactoryUtil;
 import de.firemage.autograder.core.integrated.IntegratedCheck;
 import de.firemage.autograder.core.integrated.StatementUtil;
 import de.firemage.autograder.core.integrated.StaticAnalysis;
+import de.firemage.autograder.core.integrated.structure.StructuralEqualsVisitor;
 import spoon.processing.AbstractProcessor;
 import spoon.reflect.code.BinaryOperatorKind;
+import spoon.reflect.code.CtBinaryOperator;
+import spoon.reflect.code.CtCFlowBreak;
 import spoon.reflect.code.CtExpression;
 import spoon.reflect.code.CtIf;
+import spoon.reflect.code.CtLiteral;
 import spoon.reflect.code.CtStatement;
 import spoon.reflect.declaration.CtElement;
 
@@ -134,6 +138,43 @@ public class DuplicateIfBlock extends IntegratedCheck {
         return result;
     }
 
+    // If the duplicated body only jumps (return, throw, ...), the ifs are often independent guard clauses,
+    // which are easier to read on their own:
+    //
+    // if (input == null) {
+    //     return false;
+    // }
+    //
+    // if (!PATTERN.matcher(input).matches()) {
+    //     return false;
+    // }
+    //
+    // Then merging is only suggested if the conditions compare the same expression, like `i == 0` and `i == 1`.
+    // A larger body is duplicated code, which should always be merged.
+    private static boolean isWorthMerging(CtIf ctIf, List<CtIf> duplicates) {
+        List<CtStatement> body = StatementUtil.getEffectiveStatements(ctIf.getThenStatement());
+        if (body.size() != 1 || !(body.getFirst() instanceof CtCFlowBreak)) {
+            return true;
+        }
+
+        List<CtExpression<Boolean>> conditions = new ArrayList<>();
+        conditions.add(ctIf.getCondition());
+        duplicates.forEach(duplicate -> conditions.add(duplicate.getCondition()));
+
+        return comparedExpressions(conditions.getFirst()).stream()
+            .filter(candidate -> !(candidate instanceof CtLiteral<?>))
+            .anyMatch(candidate -> conditions.stream().allMatch(condition -> comparedExpressions(condition).stream()
+                .anyMatch(expression -> StructuralEqualsVisitor.equals(expression, candidate, (role, element) -> false))));
+    }
+
+    private static List<CtExpression<?>> comparedExpressions(CtExpression<?> condition) {
+        if (condition instanceof CtBinaryOperator<?> operator && ExpressionUtil.isComparison(operator.getKind())) {
+            return List.of(operator.getLeftHandOperand(), operator.getRightHandOperand());
+        }
+
+        return List.of();
+    }
+
     @Override
     protected void check(StaticAnalysis staticAnalysis) {
         Set<CtElement> visited = Collections.newSetFromMap(new IdentityHashMap<>());
@@ -149,7 +190,7 @@ public class DuplicateIfBlock extends IntegratedCheck {
                     ctStatement -> DuplicateCatchBlock.isDuplicateBlock(ctIf.getThenStatement(), ctStatement, difference -> false)
                 );
 
-                if (duplicates.isEmpty() || duplicates.stream().anyMatch(visited::contains)) {
+                if (duplicates.isEmpty() || duplicates.stream().anyMatch(visited::contains) || !isWorthMerging(ctIf, duplicates)) {
                     return;
                 }
 
@@ -165,7 +206,7 @@ public class DuplicateIfBlock extends IntegratedCheck {
                 visited.addAll(duplicates);
                 addLocalProblem(
                     ctIf,
-                    new LocalizedMessage("common-reimplementation", Map.of(
+                    new LocalizedMessage("duplicate-if-block", Map.of(
                         "suggestion", "if (%s) { ... }".formatted(mergedCondition)
                     )),
                     ProblemType.DUPLICATE_IF_BLOCK

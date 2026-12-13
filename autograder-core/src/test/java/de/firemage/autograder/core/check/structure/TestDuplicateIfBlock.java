@@ -1,14 +1,12 @@
 package de.firemage.autograder.core.check.structure;
-import de.firemage.autograder.api.LinterException;
+
+import de.firemage.autograder.api.LinterException;
 import de.firemage.autograder.core.LocalizedMessage;
 import de.firemage.autograder.core.Problem;
 import de.firemage.autograder.core.ProblemType;
 import de.firemage.autograder.core.check.AbstractCheckTest;
 import de.firemage.autograder.core.file.StringSourceInfo;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.CsvSource;
 
 import java.io.IOException;
 import java.util.List;
@@ -22,7 +20,7 @@ class TestDuplicateIfBlock extends AbstractCheckTest {
     void assertDuplicate(Problem problem, List<String> conditions) {
         assertEquals(
             this.linter.translateMessage(new LocalizedMessage(
-                "common-reimplementation",
+                "duplicate-if-block",
                 Map.of(
                     "suggestion", "if (%s) { ... }".formatted(String.join(" || ", conditions))
                 )
@@ -289,9 +287,11 @@ class TestDuplicateIfBlock extends AbstractCheckTest {
                 public class Main {
                     void check(boolean a, boolean b, boolean c, boolean d) {
                         if (a && b) {
+                            System.out.println("invalid");
                             return;
                         }
                         if (c && d) {
+                            System.out.println("invalid");
                             return;
                         }
                     }
@@ -336,7 +336,7 @@ class TestDuplicateIfBlock extends AbstractCheckTest {
     }
 
     @Test
-    void testIfElseIfElseTerminal() throws IOException, LinterException {
+    void testIfElseIfElseTerminalComparingDifferentExpressions() throws IOException, LinterException {
         ProblemIterator problems = this.checkIterator(StringSourceInfo.fromSourceString(
             "Main",
             """
@@ -356,8 +356,110 @@ class TestDuplicateIfBlock extends AbstractCheckTest {
                 """
         ), PROBLEM_TYPES);
 
-        assertDuplicate(problems.next(), List.of("i <= 0", "i + i > 1"));
+        // `i` and `i + i` are different expressions, the body only jumps
+        problems.assertExhausted();
+    }
 
+    @Test
+    void testGuardClauses() throws IOException, LinterException {
+        ProblemIterator problems = this.checkIterator(StringSourceInfo.fromSourceString(
+            "Main",
+            """
+                import java.util.regex.Pattern;
+
+                public class Main {
+                    private static final Pattern PATTERN = Pattern.compile("[a-z]+");
+
+                    boolean isValid(String input) {
+                        if (input == null) {
+                            return false;
+                        }
+
+                        if (input.isEmpty()) {
+                            return false;
+                        }
+
+                        if (!PATTERN.matcher(input).matches()) {
+                            return false;
+                        }
+
+                        return true;
+                    }
+
+                    void check(boolean a, boolean b, boolean c, boolean d) {
+                        if (a && b) {
+                            return;
+                        }
+                        if (c && d) {
+                            return;
+                        }
+                    }
+
+                    public static void main(String[] args) {}
+                }
+                """
+        ), PROBLEM_TYPES);
+
+        problems.assertExhausted();
+    }
+
+    @Test
+    void testJumpComparingSameExpression() throws IOException, LinterException {
+        ProblemIterator problems = this.checkIterator(StringSourceInfo.fromSourceString(
+            "Main",
+            """
+                public class Main {
+                    private static final int MAX = 10;
+
+                    void skip(int i) {
+                        if (i == 0) {
+                            return;
+                        }
+                        if (i == 1) {
+                            return;
+                        }
+                    }
+
+                    void validate(int number) {
+                        if (number < 1) {
+                            throw new IllegalArgumentException("number out of range");
+                        }
+                        if (MAX < number) {
+                            throw new IllegalArgumentException("number out of range");
+                        }
+                    }
+
+                    public static void main(String[] args) {}
+                }
+                """
+        ), PROBLEM_TYPES);
+
+        assertDuplicate(problems.next(), List.of("i == 0", "i == 1"));
+        assertDuplicate(problems.next(), List.of("number < 1", "MAX < number"));
+        problems.assertExhausted();
+    }
+
+    @Test
+    void testJumpComparingSameLiteral() throws IOException, LinterException {
+        ProblemIterator problems = this.checkIterator(StringSourceInfo.fromSourceString(
+            "Main",
+            """
+                public class Main {
+                    void skip(int a, int b) {
+                        if (a == 0) {
+                            return;
+                        }
+                        if (b == 0) {
+                            return;
+                        }
+                    }
+
+                    public static void main(String[] args) {}
+                }
+                """
+        ), PROBLEM_TYPES);
+
+        // a shared literal does not make it the same subject
         problems.assertExhausted();
     }
 
@@ -547,5 +649,3 @@ class TestDuplicateIfBlock extends AbstractCheckTest {
         problems.assertExhausted();
     }
 }
-
-
