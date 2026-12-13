@@ -272,9 +272,11 @@ public class Application implements Callable<Integer> {
     }
 
     private String formatProblem(AbstractProblem problem, AbstractLinter linter) {
-        return String.format("%s %s (Source: %s)",
+        // The problem type is the key under `excludedPatterns` in the check configuration
+        return String.format("%s %s (Source: %s, Type: %s)",
                 problem.getDisplayLocation(),
                 linter.translateMessage(problem.getExplanation()),
-                linter.translateMessage(problem.getLinterName()));
+                linter.translateMessage(problem.getLinterName()),
+                problem.getType());
     }
 }
